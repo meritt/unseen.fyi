@@ -20,7 +20,15 @@ afterEach(() => {
   restore();
 });
 
-const RECORD: StoredSession = { r: 'i', k: 'wrapped-key', cid: 'cred-id', s: '3', n: '4' };
+const RECORD: StoredSession = {
+  r: 'i',
+  k: 'wrapped-key',
+  cid: 'cred-id',
+  s: '3',
+  n: '4',
+  o: '1',
+  i: '2',
+};
 
 const mirror = (): ReturnType<typeof mirrorStoredSession> => {
   writeStoredSession(KEY, RECORD);
@@ -48,5 +56,12 @@ describe('mirrorStoredSession', () => {
     expect(stored?.s).toBe('11');
     expect(stored?.n).toBe('12');
     expect(stored?.rekey_in_progress).toBe(true);
+  });
+
+  test('text counts are persisted beside the frame counters', () => {
+    const state = mirror();
+    state.setTextsSent(6);
+    state.setTextsReceived(8);
+    expect(readStoredSession(KEY)).toStrictEqual({ ...RECORD, o: '6', i: '8' });
   });
 });

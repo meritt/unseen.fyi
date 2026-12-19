@@ -18,7 +18,11 @@ const msgEnvelope = (body: string): PlaintextEnvelope => ({
   t: FIXED_ISO,
 });
 
-const resumeEnvelope = (): PlaintextEnvelope => ({ kind: 'resume', _id: RESUME_ID });
+const resumeEnvelope = (): PlaintextEnvelope => ({
+  kind: 'resume',
+  _id: RESUME_ID,
+  received: 0,
+});
 
 const setupKey = async (): Promise<CryptoKey> => {
   const raw = new Uint8Array(SHARED_KEY_BYTES);

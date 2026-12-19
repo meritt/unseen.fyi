@@ -107,6 +107,7 @@ const SYSTEM_EVENT_KEYS: Record<SystemMessage['event'], string> = {
   session_started: 'chat.system.sessionStarted',
   peer_disconnected: 'chat.system.peerDisconnected',
   peer_reconnected: 'chat.system.peerReconnected',
+  texts_undelivered: 'chat.system.textsUndelivered',
   session_ended: 'chat.system.sessionEnded',
   duplicate_tab_blocked: 'errors.duplicateTab',
   mode_downgraded_to_ram: 'chat.system.modeDowngradedToRam',
@@ -386,13 +387,9 @@ export class ChatView extends LitElement {
     const attached = this.#attachedFile;
     const file = attached?.file;
     if (body !== '') {
-      void this.#session.send(body);
-      this.#draft = '';
-      const textarea = this.querySelector<HTMLTextAreaElement>('textarea.composer__field');
-      if (textarea !== null) {
-        textarea.value = '';
-        textarea.focus();
-      }
+      void this.#sendText(this.#session, body);
+      this.#setDraft('');
+      this.querySelector<HTMLTextAreaElement>('textarea.composer__field')?.focus();
     }
     if (file !== undefined) {
       if (transferActive.value !== null || incomingActive.value !== null) {
@@ -403,6 +400,23 @@ export class ChatView extends LitElement {
       void this.#session.sendFile(file);
       this.requestUpdate();
     }
+  }
+
+  async #sendText(session: RunningSession, body: string): Promise<void> {
+    if (await session.send(body)) {
+      return;
+    }
+    this.#setDraft(this.#draft === '' ? body : `${body}\n${this.#draft}`);
+  }
+
+  #setDraft(value: string): void {
+    this.#draft = value;
+    this.#draftTooLong = draftByteLength(value.trim()) > MAX_BODY_BYTES;
+    const textarea = this.querySelector<HTMLTextAreaElement>('textarea.composer__field');
+    if (textarea !== null) {
+      textarea.value = value;
+    }
+    this.requestUpdate();
   }
 
   readonly #onCopyLink = async (): Promise<void> => {

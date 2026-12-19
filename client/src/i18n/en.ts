@@ -20,6 +20,7 @@ export type Dict = {
       readonly sessionStarted: string;
       readonly peerDisconnected: string;
       readonly peerReconnected: string;
+      readonly textsUndelivered: string;
       readonly sessionEnded: string;
       readonly modeDowngradedToRam: string;
       readonly modeUpgradedLocally: string;
@@ -107,6 +108,7 @@ export const en: Dict = {
       sessionStarted: 'Session started. Messages disappear after this session.',
       peerDisconnected: 'The other person disconnected',
       peerReconnected: 'The other person is back',
+      textsUndelivered: 'Your last messages were not delivered. Send them again.',
       sessionEnded: 'Session ended',
       modeDowngradedToRam: 'Continuing without a passkey — messages will be lost on refresh.',
       modeUpgradedLocally: 'Your side of the session is now protected.',

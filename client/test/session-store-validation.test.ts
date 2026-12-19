@@ -19,7 +19,7 @@ const put = (record: Record<string, unknown>): void => {
   globalThis.sessionStorage.setItem(KEY, JSON.stringify(record));
 };
 
-const base = { r: 'i', k: 'wrapped-key', cid: 'cred-id' };
+const base = { r: 'i', k: 'wrapped-key', cid: 'cred-id', o: '0', i: '0' };
 
 describe('readStoredSession — counter validation', () => {
   test('rejects a non-numeric send counter (NaN)', () => {
@@ -39,6 +39,13 @@ describe('readStoredSession — counter validation', () => {
 
   test('rejects a signed counter (-1)', () => {
     put({ ...base, s: '0', n: '-1' });
+    expect(readStoredSession(KEY)).toBeUndefined();
+  });
+
+  test('rejects a record without text counts', () => {
+    put({ ...base, s: '5', n: '9', o: undefined });
+    expect(readStoredSession(KEY)).toBeUndefined();
+    put({ ...base, s: '5', n: '9', i: '-1' });
     expect(readStoredSession(KEY)).toBeUndefined();
   });
 

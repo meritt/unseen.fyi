@@ -58,6 +58,7 @@ import { createFileReceiver, type FileReceiver } from './file-receive.ts';
 import { createFileSender, type FileSender } from './file-send.ts';
 import { incomingActive, resetFileStateOnTerminate, transferActive } from './file-state.ts';
 import { createHandshake, type Handshake } from './handshake.ts';
+import { createOutbox, type Outbox, type TextEnvelope } from './outbox.ts';
 import {
   registerSessionPasskey,
   resumeKeyExtractable,
@@ -106,6 +107,8 @@ type ActiveContext = {
   counterReserved: bigint;
   counterRecv: bigint;
   nextRecvMode: CounterMode;
+  readonly outbox: Outbox;
+  textsReceived: number;
 };
 
 type InternalState =
@@ -114,7 +117,7 @@ type InternalState =
   | { readonly kind: 'active'; readonly keys: RoomKeys; readonly active: ActiveContext };
 
 export type RunningSession = {
-  readonly send: (body: string) => Promise<void>;
+  readonly send: (body: string) => Promise<boolean>;
   readonly sendFile: (file: File) => Promise<void>;
   readonly cancelTransfer: () => void;
   readonly acceptFileOffer: () => Promise<void>;
@@ -386,7 +389,17 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     });
   };
 
-  const handleEnvelopeMessage = (envelope: Extract<PlaintextEnvelope, { kind: 'msg' }>): void => {
+  const handleText = (active: ActiveContext, envelope: TextEnvelope): void => {
+    if (internal.kind === 'resuming') {
+      return;
+    }
+    active.textsReceived += 1;
+    try {
+      active.mirror?.setTextsReceived(active.textsReceived);
+    } catch {
+      terminate('storage_fail');
+      return;
+    }
     appendMessage({
       kind: 'chat',
       id: crypto.randomUUID(),
@@ -425,13 +438,44 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     );
   }
 
-  const sendFromActive = async (body: string): Promise<void> => {
+  const sendText = async (
+    active: ActiveContext,
+    plaintext: Bytes,
+    record?: () => void,
+  ): Promise<boolean> =>
+    await enqueueOutbound(
+      async () =>
+        await runRelaySendTask({
+          isTerminated,
+          getConnection: () => (sessionState.value === 'ACTIVE' ? requireConnection() : undefined),
+          terminate,
+          allocate: (kind) => {
+            record?.();
+            return allocateSendCounter(active, kind);
+          },
+          keys: active,
+          kind: RELAY_KIND_MSG,
+          plaintext,
+          encryptFailReason: 'encrypt_failed',
+        }),
+    );
+
+  const sendFromActive = async (body: string): Promise<boolean> => {
     if (internal.kind !== 'active') {
-      terminate('send_before_active');
-      return;
+      return false;
     }
-    const envelope: PlaintextEnvelope = { kind: 'msg', body, t: clock.nowIso() };
-    const ok = await sendEncoded(internal.active, envelope);
+    const { active } = internal;
+    const text: TextEnvelope = { kind: 'msg', body, t: clock.nowIso() };
+    let plaintext: Bytes;
+    try {
+      plaintext = encodeEnvelope(text);
+    } catch {
+      return false;
+    }
+    const ok = await sendText(active, plaintext, () => {
+      active.outbox.add(text);
+      active.mirror?.setTextsSent(active.outbox.total());
+    });
     if (ok) {
       appendMessage({
         kind: 'chat',
@@ -441,15 +485,44 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
         receivedAtIso: clock.nowIso(),
       });
     }
+    return ok;
+  };
+
+  const resendUndelivered = (active: ActiveContext, received: number): void => {
+    const settled = active.outbox.settle(received);
+    if (settled === undefined) {
+      terminate('resume_count_invalid');
+      return;
+    }
+    if (settled.lost) {
+      appendSystemMessage('texts_undelivered', clock.nowIso());
+      try {
+        active.mirror?.setTextsSent(active.outbox.total());
+      } catch {
+        terminate('storage_fail');
+        return;
+      }
+    }
+    for (const text of settled.undelivered) {
+      void sendText(active, encodeEnvelope(text));
+    }
   };
 
   const sendResumeProbe = async (active: ActiveContext): Promise<void> => {
     pendingResumeId = generateResumeId();
-    await sendEncoded(active, { kind: 'resume', _id: pendingResumeId });
+    await sendEncoded(active, {
+      kind: 'resume',
+      _id: pendingResumeId,
+      received: active.textsReceived,
+    });
   };
 
   const sendResumeAck = async (active: ActiveContext, peerId: string): Promise<void> => {
-    await sendEncoded(active, { kind: 'resume_ack', _id: peerId });
+    await sendEncoded(active, {
+      kind: 'resume_ack',
+      _id: peerId,
+      received: active.textsReceived,
+    });
   };
 
   const requireHandshake = (): Handshake | undefined => {
@@ -513,6 +586,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       counterReserved: 0n,
       counterRecv: 0n,
       nextRecvMode: 'strict',
+      outbox: createOutbox(0),
+      textsReceived: 0,
     });
     appendSystemMessage('session_started', clock.nowIso());
   };
@@ -588,7 +663,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
 
     const { envelope } = result;
     if (envelope.kind === 'msg') {
-      handleEnvelopeMessage(envelope);
+      handleText(active, envelope);
       return;
     }
     if (envelope.kind === 'resume') {
@@ -602,6 +677,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       }
       sessionState.value = 'ACTIVE';
       appendSystemMessage('peer_reconnected', clock.nowIso());
+      resendUndelivered(active, envelope.received);
       return;
     }
     if (envelope.kind === 'resume_ack') {
@@ -615,6 +691,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       }
       pendingResumeId = undefined;
       transitionToActive(active);
+      resendUndelivered(active, envelope.received);
       return;
     }
     dispatchFileEnvelope(envelope);
@@ -765,6 +842,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       k: base64urlEncode(wrapped),
       s: active.counterReserved.toString(),
       n: active.counterRecv.toString(),
+      o: active.outbox.total().toString(),
+      i: active.textsReceived.toString(),
       cid: base64urlEncode(new Uint8Array(credentialId)),
       sas: base64urlEncode(active.sasBytes),
       mode_phase: modePhase,
@@ -1195,6 +1274,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
         counterReserved: storedReserved,
         counterRecv: BigInt(storedRecord.n),
         nextRecvMode: 'first-gap-allowed',
+        outbox: createOutbox(Number(storedRecord.o)),
+        textsReceived: Number(storedRecord.i),
       },
     };
     openWith('resume');
