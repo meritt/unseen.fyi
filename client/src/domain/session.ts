@@ -156,11 +156,19 @@ const allocateSendCounter = (active: ActiveContext, kind: RelayKind): bigint => 
   return counter;
 };
 
+const isResumableLoad = (): boolean => {
+  const [entry] = performance.getEntriesByType('navigation');
+  return (
+    entry instanceof PerformanceNavigationTiming &&
+    (entry.type === 'reload' || entry.type === 'navigate')
+  );
+};
+
 export const startSession = async (deps: SessionDependencies): Promise<RunningSession> => {
   const clock: Clock = deps.clock ?? browserClock;
   const keys = await deriveRoomKeys(deps.secret);
   let stored = readStoredSession(keys.storageKey);
-  if (stored?.rekey_in_progress === true) {
+  if (stored !== undefined && (stored.rekey_in_progress === true || !isResumableLoad())) {
     clearStoredSession(keys.storageKey);
     stored = undefined;
   }
