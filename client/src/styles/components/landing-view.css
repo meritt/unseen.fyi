@@ -45,25 +45,23 @@
   overflow: visible;
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .landing__logo-svg path {
-    opacity: var(--logo-o, 100%);
-    transform: var(--logo-t, none);
-    transform-box: fill-box;
-    transform-origin: center;
-    transition:
-      opacity var(--logo-dur-o, 4.5s) var(--logo-ease, ease-out),
-      transform var(--logo-dur-t, 4.7s) var(--logo-ease, cubic-bezier(0.22, 1, 0.36, 1));
-  }
+.landing__threads {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  visibility: hidden;
+  pointer-events: none;
+}
 
-  .landing__inner:has(.landing__create:hover),
-  .landing__inner:has(.landing__create:focus-visible) {
-    --logo-o: 0%;
-    --logo-t: translate(var(--tx, 8px), var(--ty, -12px)) scale(0.6) rotate(var(--r, 12deg));
-    --logo-dur-o: 0.9s;
-    --logo-dur-t: 1s;
-    --logo-ease: cubic-bezier(0.65, 0, 0.35, 1);
-  }
+.landing--undone .landing__threads {
+  visibility: visible;
+}
+
+.landing--undone .landing__logo-svg {
+  visibility: hidden;
 }
 
 .landing__tagline {

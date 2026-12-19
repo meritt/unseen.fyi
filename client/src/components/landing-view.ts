@@ -6,6 +6,7 @@ import { UNSEEN_LOGO_VIEW_BOX } from '../assets/unseen-logo-meta.ts';
 import { UNSEEN_LOGO } from '../assets/unseen-svg-source.ts';
 import { lang, t } from '../i18n/lang.ts';
 import { sweepAllOpaqueDirsForBfcache } from '../storage/opfs-transfers.ts';
+import { loadThreads } from '../threads/load.ts';
 import { icon } from './icons.ts';
 import { versionStamp } from './version-stamp.ts';
 import './language-toggle.ts';
@@ -25,6 +26,7 @@ export class LandingView extends LitElement {
     this.#subs = new AbortController();
     const { signal } = this.#subs;
     lang.subscribe(() => this.requestUpdate(), { signal });
+    loadThreads(this, signal);
     void sweepAllOpaqueDirsForBfcache();
   }
 
