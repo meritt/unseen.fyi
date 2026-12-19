@@ -105,16 +105,19 @@ describe('file relay — per-connection RELAY rate limit', () => {
 const RELAY_CIPHERTEXT_BYTES = 8192;
 
 const maskedBinaryFrame = (payload: Uint8Array): Uint8Array => {
-  if (payload.byteLength >= 126) {
-    throw new Error('test frame needs a 7-bit payload length');
-  }
+  const header = payload.byteLength < 126 ? 2 : 4;
   const mask = crypto.getRandomValues(new Uint8Array(4));
-  const frame = new Uint8Array(2 + mask.byteLength + payload.byteLength);
+  const frame = new Uint8Array(header + mask.byteLength + payload.byteLength);
   frame[0] = 0x82;
-  frame[1] = 0x80 | payload.byteLength;
-  frame.set(mask, 2);
+  if (header === 2) {
+    frame[1] = 0x80 | payload.byteLength;
+  } else {
+    frame[1] = 0x80 | 126;
+    new DataView(frame.buffer).setUint16(2, payload.byteLength);
+  }
+  frame.set(mask, header);
   for (let i = 0; i < payload.byteLength; i += 1) {
-    frame[6 + i] = (payload[i] ?? 0) ^ (mask[i % 4] ?? 0);
+    frame[header + mask.byteLength + i] = (payload[i] ?? 0) ^ (mask[i % 4] ?? 0);
   }
   return frame;
 };
@@ -294,13 +297,8 @@ describe('file relay — slow-receiver flow control', () => {
     try {
       await request(alice, encodeHello({ roomId, intent: 'create' }));
       await request(bob, encodeHello({ roomId, intent: 'join' }));
-      const frame = encodeRelay({
-        kind: RELAY_KIND_CHUNK,
-        nonce: new Uint8Array(12),
-        ciphertext: new Uint8Array(64),
-      });
-      const masked = maskedBinaryFrame(new Uint8Array(frame));
-      const flood = Buffer.alloc(50_000 * masked.byteLength, masked);
+      const masked = maskedBinaryFrame(relayFrame(0));
+      const flood = Buffer.alloc(FLOOD_FRAMES * masked.byteLength, masked);
       alice.write(flood);
       bob.write(flood);
       await Bun.sleep(3 * peerStallMs);
