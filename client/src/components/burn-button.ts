@@ -12,7 +12,7 @@ export class BurnButton extends LitElement {
 
   declare _armed: boolean;
 
-  #armTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
+  #arming: DisposableStack | undefined;
   #subs?: AbortController;
 
   constructor() {
@@ -35,26 +35,35 @@ export class BurnButton extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#subs?.abort();
-    this.#clearArmTimer();
+    this.#disarm();
   }
 
-  #clearArmTimer(): void {
-    if (this.#armTimer !== undefined) {
-      globalThis.clearTimeout(this.#armTimer);
-      this.#armTimer = undefined;
-    }
+  #arm(): void {
+    const arming = new DisposableStack();
+    arming.adopt(
+      globalThis.setTimeout(() => this.#disarm(), ARM_TIMEOUT_MS),
+      globalThis.clearTimeout,
+    );
+    const watcher = arming.adopt(new CloseWatcher(), (active) => {
+      active.destroy();
+    });
+    watcher.addEventListener('close', () => this.#disarm());
+    this.#arming = arming;
+    this._armed = true;
+  }
+
+  #disarm(): void {
+    this.#arming?.dispose();
+    this.#arming = undefined;
+    this._armed = false;
   }
 
   readonly #onClick = (): void => {
     if (!this._armed) {
-      this._armed = true;
-      this.#armTimer = globalThis.setTimeout(() => {
-        this._armed = false;
-      }, ARM_TIMEOUT_MS);
+      this.#arm();
       return;
     }
-    this.#clearArmTimer();
-    this._armed = false;
+    this.#disarm();
     this.dispatchEvent(new CustomEvent('burn-confirmed', { bubbles: true, composed: true }));
   };
 
