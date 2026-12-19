@@ -4,7 +4,7 @@ import { useProdDist } from './fixtures/prod-dist.ts';
 
 test.describe.configure({ mode: 'serial' });
 
-const prodDist = useProdDist('SRI suite runs once on Chromium');
+const prodDist = useProdDist();
 
 test('asset inventory: integrity + crossorigin on every script and stylesheet', async ({
   page,

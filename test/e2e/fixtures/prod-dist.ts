@@ -1,13 +1,12 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { test } from '@playwright/test';
 
-const REPO_DIR = path.resolve(import.meta.dirname, '../../..');
+const RELAY = path.resolve(import.meta.dirname, '../../../dist/unseen');
 const READY_TIMEOUT_MS = 10_000;
 const STOP_TIMEOUT_MS = 5000;
 const POLL_MS = 50;
@@ -20,20 +19,9 @@ const childEnv = (overrides: Readonly<Record<string, string>>): Record<string, s
   return { ...Object.fromEntries(inherited), ...overrides };
 };
 
-export type ProdDist = {
+type ProdDist = {
   readonly baseUrl: string;
   readonly stop: () => Promise<void>;
-};
-
-const build = (outDir: string): void => {
-  const result = spawnSync('bun', ['run', 'build.ts'], {
-    cwd: path.join(REPO_DIR, 'client'),
-    env: childEnv({ NODE_ENV: 'production', UNSEEN_DIST_DIR: outDir }),
-    stdio: 'inherit',
-  });
-  if (result.status !== 0) {
-    throw new Error(`prod build failed with code ${String(result.status)}`);
-  }
 };
 
 const freePort = async (): Promise<number> => {
@@ -61,9 +49,7 @@ const waitUntilServing = async (relay: ChildProcess, baseUrl: string): Promise<b
     } catch {
       /* relay not listening yet */
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, POLL_MS);
-    });
+    await sleep(POLL_MS);
   }
   throw new Error('relay did not serve the prod build in time');
 };
@@ -82,47 +68,34 @@ const stopRelay = async (relay: ChildProcess): Promise<void> => {
   }
 };
 
-export const startProdDist = async (): Promise<ProdDist> => {
-  const distDir = mkdtempSync(path.join(tmpdir(), 'unseen-prod-dist-'));
-  let relay: ChildProcess | undefined;
-  const stop = async (): Promise<void> => {
-    if (relay !== undefined) {
+const startProdDist = async (): Promise<ProdDist> => {
+  for (let attempt = 0; attempt < PORT_ATTEMPTS; attempt += 1) {
+    const port = await freePort();
+    const relay = spawn(RELAY, {
+      env: childEnv({ UNSEEN_HOST: '127.0.0.1', UNSEEN_PORT: String(port) }),
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    await once(relay, 'spawn');
+    // WebAuthn rejects an IP address as the relying party
+    const baseUrl = `http://localhost:${String(port)}`;
+    const stop = async (): Promise<void> => {
       await stopRelay(relay);
-    }
-    rmSync(distDir, { recursive: true, force: true });
-  };
-  try {
-    build(distDir);
-    for (let attempt = 0; attempt < PORT_ATTEMPTS; attempt += 1) {
-      const port = await freePort();
-      relay = spawn('bun', ['run', 'server/src/index.ts'], {
-        cwd: REPO_DIR,
-        env: childEnv({
-          BUN_FEATURE_FLAG_NO_ORPHANS: '1',
-          UNSEEN_CLIENT_DIST_DIR: distDir,
-          UNSEEN_HOST: '127.0.0.1',
-          UNSEEN_PORT: String(port),
-        }),
-        stdio: ['ignore', 'ignore', 'inherit'],
-      });
-      const baseUrl = `http://127.0.0.1:${String(port)}`;
+    };
+    try {
       if (await waitUntilServing(relay, baseUrl)) {
         return { baseUrl, stop };
       }
-      await stopRelay(relay);
-      relay = undefined;
+    } catch (cause) {
+      await stop();
+      throw cause;
     }
-    throw new Error(`relay could not bind a free port in ${String(PORT_ATTEMPTS)} attempts`);
-  } catch (cause) {
-    await stop();
-    throw cause;
   }
+  throw new Error(`relay could not bind a free port in ${String(PORT_ATTEMPTS)} attempts`);
 };
 
-export const useProdDist = (skipReason: string): (() => ProdDist) => {
+export const useProdDist = (): (() => ProdDist) => {
   let dist: ProdDist | undefined;
-  test.beforeAll(async ({ browserName }) => {
-    test.skip(browserName !== 'chromium', skipReason);
+  test.beforeAll(async () => {
     dist = await startProdDist();
   });
   test.afterAll(async () => {

@@ -48,6 +48,10 @@ jobs:
         run: bun run test
       - name: Budget
         run: bun run perf:bundle-size
+      - name: Relay
+        run: bun run build:relay
+      - name: Smoke
+        run: bun run test:relay
 
   e2e:
     needs: verify

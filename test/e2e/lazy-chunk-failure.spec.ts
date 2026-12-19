@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { useProdDist } from './fixtures/prod-dist.ts';
 
-const prodDist = useProdDist('lazy-chunk failure runs once on Chromium');
+const prodDist = useProdDist();
 
 test('a chat view chunk that fails to load leaves a failure state, not a connecting shell', async ({
   page,

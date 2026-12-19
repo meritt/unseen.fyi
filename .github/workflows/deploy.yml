@@ -120,16 +120,16 @@ jobs:
       - name: Budget
         run: bun run test/perf/bundle-size.ts
 
-      - name: Prune
-        run: |
-          rm -rf node_modules
-          bun install --frozen-lockfile --production
+      - name: Relay
+        run: bun run build:relay
+
+      - name: Smoke
+        run: bun run test:relay
 
       - name: Pack
         env:
           SHA: ${{ steps.meta.outputs.sha }}
-        run: |
-          tar --zstd --exclude='shared/test' --exclude='server/test' -cf "unseen-${SHA}.tar.zst" shared server client/dist node_modules package.json
+        run: tar --zstd -cf "unseen-${SHA}.tar.zst" -C dist unseen
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
