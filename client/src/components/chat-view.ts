@@ -121,6 +121,7 @@ export class ChatView extends LitElement {
   #draft = '';
   #draftTooLong = false;
   #autoScrollAtBottom = true;
+  #pinnedExtent = 0;
   #unreadBelowViewport = 0;
   #lastMessageCount = 0;
 
@@ -240,7 +241,12 @@ export class ChatView extends LitElement {
     if (!(target instanceof HTMLElement)) {
       return;
     }
-    const distanceFromBottom = target.scrollHeight - (target.scrollTop + target.clientHeight);
+    const extent = target.scrollHeight - target.clientHeight;
+    // the feed itself changed size: the resize observer takes it back to the end
+    if (this.#autoScrollAtBottom && extent !== this.#pinnedExtent) {
+      return;
+    }
+    const distanceFromBottom = extent - target.scrollTop;
     const atBottom = distanceFromBottom <= AUTO_SCROLL_THRESHOLD_PX;
     if (atBottom !== this.#autoScrollAtBottom) {
       this.#autoScrollAtBottom = atBottom;
@@ -278,8 +284,12 @@ export class ChatView extends LitElement {
     if (!this.#autoScrollAtBottom) {
       return;
     }
-    const sentinel = this.querySelector<HTMLElement>('.chat__sentinel');
-    sentinel?.scrollIntoView({ block: 'end', behavior: 'instant' });
+    const feed = this.querySelector<HTMLElement>('.chat__feed');
+    if (feed === null) {
+      return;
+    }
+    this.#pinnedExtent = feed.scrollHeight - feed.clientHeight;
+    feed.scrollTo({ top: this.#pinnedExtent, behavior: 'instant' });
   }
 
   async #bootSession(): Promise<void> {
@@ -348,6 +358,12 @@ export class ChatView extends LitElement {
     }
     event.preventDefault();
     this.#sendDraft();
+  };
+
+  readonly #keepFieldFocus = (event: MouseEvent): void => {
+    if (event.target instanceof Element && event.target.closest('button') !== null) {
+      event.preventDefault();
+    }
   };
 
   readonly #onSend = (): void => {
@@ -765,6 +781,7 @@ export class ChatView extends LitElement {
     return html`
       <div
         class="composer"
+        @mousedown=${this.#keepFieldFocus}
         @dragover=${this.#onDragOver}
         @drop=${this.#onDrop}
         @paste=${this.#onPaste}
