@@ -35,7 +35,6 @@ import {
   removeSystemMessage,
 } from '../state/message-log.ts';
 import {
-  myRole,
   peerMode,
   reconnectAttemptAtMs,
   sessionMode,
@@ -58,12 +57,7 @@ import { claimRoom, type RoomClaim } from './duplicate-tab.ts';
 import { createFileReceiver, type FileReceiver } from './file-receive.ts';
 import { createFileSender, type FileSender } from './file-send.ts';
 import { incomingActive, resetFileStateOnTerminate, transferActive } from './file-state.ts';
-import {
-  completeHandshake,
-  generateLocalHandshake,
-  unwrapPeerPublicKey,
-  wrapLocalPublicKey,
-} from './handshake.ts';
+import { createHandshake, type Handshake } from './handshake.ts';
 import {
   registerSessionPasskey,
   resumeKeyExtractable,
@@ -102,8 +96,6 @@ export type SessionDependencies = {
   readonly onSas?: (sasBytes: Bytes) => void;
 };
 
-type EphemeralPair = Awaited<ReturnType<typeof generateLocalHandshake>>;
-
 type ActiveContext = {
   readonly role: Role;
   sessionKey: CryptoKey;
@@ -117,7 +109,7 @@ type ActiveContext = {
 };
 
 type InternalState =
-  | { readonly kind: 'pre-active'; readonly keys: RoomKeys; ephemeral?: EphemeralPair }
+  | { readonly kind: 'pre-active'; readonly keys: RoomKeys; handshake?: Handshake }
   | { readonly kind: 'resuming'; readonly keys: RoomKeys; readonly active: ActiveContext }
   | { readonly kind: 'active'; readonly keys: RoomKeys; readonly active: ActiveContext };
 
@@ -460,70 +452,60 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     await sendEncoded(active, { kind: 'resume_ack', _id: peerId });
   };
 
-  let ephemeralPromise: Promise<EphemeralPair> | undefined;
-  let localHandshakeSent = false;
-
-  const ensureEphemeral = async (): Promise<EphemeralPair | undefined> => {
-    ephemeralPromise ??= generateLocalHandshake();
-    const pair = await ephemeralPromise;
+  const requireHandshake = (): Handshake | undefined => {
     if (internal.kind !== 'pre-active') {
+      terminate('handshake_unexpected');
       return undefined;
     }
-    if (internal.ephemeral === undefined) {
-      internal = { kind: 'pre-active', keys, ephemeral: pair };
+    internal.handshake ??= createHandshake({
+      handshakeKey: keys.handshakeKey,
+      sasAnchor: keys.sasAnchor,
+      send: ({ nonce, ciphertext }) => {
+        requireConnection()?.send(encodeHandshake(nonce, ciphertext));
+      },
+    });
+    return internal.handshake;
+  };
+
+  const startHandshake = async (): Promise<void> => {
+    const handshake = requireHandshake();
+    if (handshake === undefined) {
+      return;
     }
-    return pair;
+    try {
+      await handshake.start();
+    } catch {
+      terminate('handshake_start_failed');
+      return;
+    }
+    if (sessionState.value === 'CONNECTING' || sessionState.value === 'WAITING_FOR_PEER') {
+      sessionState.value = 'HANDSHAKING';
+    }
   };
 
   const handleHandshakeFrame = async (nonce: Bytes, ciphertext: Bytes): Promise<void> => {
-    if (internal.kind !== 'pre-active') {
-      terminate('handshake_unexpected');
+    const handshake = requireHandshake();
+    if (handshake === undefined) {
       return;
     }
-    void sendLocalHandshake();
-    const myKeyPair = await ensureEphemeral();
-    if (myKeyPair === undefined) {
-      terminate('handshake_unexpected');
-      return;
-    }
-    let peerPublicKeyRaw: Bytes;
-    try {
-      peerPublicKeyRaw = await unwrapPeerPublicKey({
-        nonce,
-        ciphertext,
-        handshakeKey: keys.handshakeKey,
-      });
-    } catch {
-      terminate('handshake_decrypt_failed');
-      return;
-    }
+    void startHandshake();
     let material;
     try {
-      material = await completeHandshake({
-        myKeyPair,
-        peerPublicKeyRaw,
-        sasAnchor: keys.sasAnchor,
-        extractability: 'extractable',
-      });
+      material = await handshake.receive(nonce, ciphertext);
     } catch {
-      terminate('handshake_invariant_failed');
+      terminate('handshake_rejected');
+      return;
+    }
+    if (material === undefined || isTerminated()) {
       return;
     }
     if (material.sasBytes.length !== SAS_BYTE_LENGTH) {
       terminate('sas_length_invariant');
       return;
     }
-    if (isTerminated()) {
-      return;
-    }
     deps.onSas?.(material.sasBytes);
-    const role = myRole.value;
-    if (role === undefined) {
-      terminate('role_missing');
-      return;
-    }
     transitionToActive({
-      role,
+      role: material.role,
       sessionKey: material.sessionKey,
       clock,
       sasBytes: material.sasBytes,
@@ -533,33 +515,6 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       nextRecvMode: 'strict',
     });
     appendSystemMessage('session_started', clock.nowIso());
-  };
-
-  const sendLocalHandshake = async (): Promise<void> => {
-    if (localHandshakeSent) {
-      return;
-    }
-    const connection = requireConnection();
-    if (connection === undefined || internal.kind !== 'pre-active') {
-      terminate('handshake_unexpected');
-      return;
-    }
-    localHandshakeSent = true;
-    const pair = await ensureEphemeral();
-    if (pair === undefined) {
-      return;
-    }
-    const wrapped = await wrapLocalPublicKey({
-      publicKeyRaw: pair.publicKeyRaw,
-      handshakeKey: keys.handshakeKey,
-    });
-    if (isTerminated()) {
-      return;
-    }
-    connection.send(encodeHandshake(wrapped.nonce, wrapped.ciphertext));
-    if (sessionState.value === 'CONNECTING' || sessionState.value === 'WAITING_FOR_PEER') {
-      sessionState.value = 'HANDSHAKING';
-    }
   };
 
   const routeFileCancel = (envelope: Extract<PlaintextEnvelope, { kind: 'file_cancel' }>): void => {
@@ -745,7 +700,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
   const onPeerJoined = (): void => {
     removeSystemMessage('waiting_for_peer');
     if (internal.kind === 'pre-active') {
-      void sendLocalHandshake();
+      void startHandshake();
       return;
     }
     if (sessionState.value === 'PEER_RECONNECTING') {
@@ -1041,7 +996,6 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       return;
     }
     if (frame.type === 'ACK') {
-      myRole.value = frame.role;
       if (internal.kind === 'resuming') {
         void sendResumeProbe(internal.active);
         return;
@@ -1051,7 +1005,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
         appendSystemMessage('waiting_for_peer', clock.nowIso());
         return;
       }
-      void sendLocalHandshake();
+      void startHandshake();
       return;
     }
     if (frame.type === 'PEER_JOINED') {
@@ -1211,7 +1165,6 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       }
     }
     const role = decodeRole(storedRecord.r);
-    myRole.value = role;
     try {
       credentialIdForCleanup = base64urlDecode(storedRecord.cid).buffer;
     } catch {

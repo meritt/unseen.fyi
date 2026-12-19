@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Bytes } from '../src/crypto/encoding.ts';
 import {
   AAD_HANDSHAKE,
+  AAD_HANDSHAKE_COMMIT,
   HKDF_INFO_HANDSHAKE,
   HKDF_INFO_LOCK,
   HKDF_INFO_PRF_SALT,
@@ -151,6 +152,7 @@ describe('hkdf info strings', () => {
 
   test('AEAD additionalData markers are UTF-8 bytes', () => {
     expect(AAD_HANDSHAKE).toStrictEqual(utf8('unseen:v1:handshake'));
+    expect(AAD_HANDSHAKE_COMMIT).toStrictEqual(utf8('unseen:v1:handshake-commit'));
   });
 
   test('wrap prefix is 14 bytes (the count the protocol relies on)', () => {

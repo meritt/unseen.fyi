@@ -1,4 +1,5 @@
 import { HKDF_INFO_SAS, HKDF_INFO_SESSION_KEY_PREFIX } from '../hkdf-infos.ts';
+import type { Role } from '../wire/role.ts';
 import { importAesGcmKey } from './aesgcm.ts';
 import type { Bytes } from './encoding.ts';
 import { hkdf } from './hkdf.ts';
@@ -21,10 +22,12 @@ const compareLexicographic = (a: Bytes, b: Bytes): number => {
   return a.length - b.length;
 };
 
-const buildTranscript = (mine: Bytes, peer: Bytes): Bytes => {
-  const peerIsLower = compareLexicographic(peer, mine) < 0;
-  const lo = peerIsLower ? peer : mine;
-  const hi = peerIsLower ? mine : peer;
+const roleFor = (mine: Bytes, peer: Bytes): Role =>
+  compareLexicographic(mine, peer) < 0 ? 'initiator' : 'joiner';
+
+const buildTranscript = (role: Role, mine: Bytes, peer: Bytes): Bytes => {
+  const lo = role === 'initiator' ? mine : peer;
+  const hi = role === 'initiator' ? peer : mine;
   const transcript = new Uint8Array(PUBKEY_LENGTH * 2);
   transcript.set(lo, 0);
   transcript.set(hi, PUBKEY_LENGTH);
@@ -39,6 +42,7 @@ const concat = (a: Bytes, b: Bytes): Bytes => {
 };
 
 export type SessionMaterial = {
+  readonly role: Role;
   readonly sessionKey: CryptoKey;
   readonly sessionKeyRaw: Bytes;
   readonly sasBytes: Bytes;
@@ -72,7 +76,8 @@ export const deriveSessionMaterial = async ({
     throw new Error('peer public key equals own public key');
   }
 
-  const transcript = buildTranscript(myPubKeyRaw, peerPubKeyRaw);
+  const role = roleFor(myPubKeyRaw, peerPubKeyRaw);
+  const transcript = buildTranscript(role, myPubKeyRaw, peerPubKeyRaw);
   const sessionKeyInfo = concat(HKDF_INFO_SESSION_KEY_PREFIX, transcript);
 
   const sessionKeyRaw = await hkdf({
@@ -90,5 +95,5 @@ export const deriveSessionMaterial = async ({
   });
 
   const sessionKey = await importAesGcmKey(sessionKeyRaw, extractability);
-  return { sessionKey, sessionKeyRaw, sasBytes };
+  return { role, sessionKey, sessionKeyRaw, sasBytes };
 };

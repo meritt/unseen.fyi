@@ -387,7 +387,7 @@ describe('handshake hardening', () => {
     bob.close();
   });
 
-  test('a second HANDSHAKE on the same connection is rejected with BAD_STATE', async () => {
+  test('two HANDSHAKE frames per connection are forwarded, a third is rejected with BAD_STATE', async () => {
     const roomId = makeRoomId(21);
     const { alice, bob } = await pair(roomId);
 
@@ -397,8 +397,17 @@ describe('handshake hardening', () => {
     crypto.getRandomValues(ciphertext);
     const handshake = encodeHandshake(nonce, ciphertext);
 
+    const isHandshake =
+      (frame: ArrayBuffer) =>
+      (event: ServerEvent): boolean =>
+        event.kind === 'frame' &&
+        hexEncode(new Uint8Array(event.data)) === hexEncode(new Uint8Array(frame));
+    const second = encodeHandshake(nonce, crypto.getRandomValues(new Uint8Array(48)));
+
     alice.ws.send(handshake);
-    await bob.waitFor((event) => event.kind === 'frame' && new Uint8Array(event.data)[0] === 0x04);
+    await bob.waitFor(isHandshake(handshake));
+    alice.ws.send(second);
+    await bob.waitFor(isHandshake(second));
 
     alice.ws.send(handshake);
     const err = expectFrame(

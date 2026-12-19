@@ -22,7 +22,7 @@ import { addPeer, getPeer, type Room, type RoomRegistry } from '../room/registry
 import { endSocket, safeSend, sendErrorAndClose, WS_CLOSE_INTERNAL } from '../room/send.ts';
 import type { ConnectionData } from '../types.ts';
 
-const MAX_HANDSHAKE_FORWARDS = 1;
+const MAX_HANDSHAKE_FORWARDS = 2;
 
 export type HandlerDeps = {
   readonly registry: RoomRegistry;

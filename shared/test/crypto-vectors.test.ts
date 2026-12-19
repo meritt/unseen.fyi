@@ -147,6 +147,23 @@ describe('V3 — session_key derivation with canonical transcript', () => {
     });
     expect(hexEncode(fromBob.sessionKeyRaw)).toBe(V3_SESSION_KEY.sessionKeyHex);
   });
+
+  test('roles are opposite and follow the transcript order', async () => {
+    const roleOf = async (mine: string, peer: string): Promise<string> => {
+      const { role } = await deriveSessionMaterial({
+        sharedSecret: hexDecode(V2_X25519.sharedSecretHex),
+        myPubKeyRaw: hexDecode(mine),
+        peerPubKeyRaw: hexDecode(peer),
+        sasAnchor: hexDecode(V1_HKDF.sasAnchorHex),
+        extractability: 'extractable',
+      });
+      return role;
+    };
+    const { transcriptFirstPubHex: first, transcriptSecondPubHex: second } = V3_SESSION_KEY;
+
+    expect(await roleOf(first, second)).toBe('initiator');
+    expect(await roleOf(second, first)).toBe('joiner');
+  });
 });
 
 describe('V4 — SAS bytes derivation', () => {
