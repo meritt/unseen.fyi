@@ -11,6 +11,7 @@
 @import "./components/message-content.css" layer(components);
 @import "./components/sas-badge.css" layer(components);
 @import "./components/language-toggle.css" layer(components);
+@import "./components/theme-toggle.css" layer(components);
 @import "./components/version-stamp.css" layer(components);
 @import "./components/file-bubble.css" layer(components);
 @import "./components/mode-status-badge.css" layer(components);

@@ -47,6 +47,29 @@ app-root {
   animation-duration: 0.18s;
 }
 
+/* colours must not fade while the new theme is revealed */
+:root:active-view-transition-type(reveal) {
+  --transition-fast: 0s;
+}
+
+:root:active-view-transition-type(reveal)::view-transition-old(root) {
+  animation: none;
+}
+
+:root:active-view-transition-type(reveal)::view-transition-new(root) {
+  animation: reveal 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x) var(--reveal-y));
+  }
+
+  to {
+    clip-path: circle(var(--reveal-reach) at var(--reveal-x) var(--reveal-y));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
   ::view-transition-new(root) {

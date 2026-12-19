@@ -11,6 +11,7 @@
   <link href="/favicon.svg" rel="icon" type="image/svg+xml">
   <link href="/apple-touch-icon.png" rel="apple-touch-icon">
   <title>peer@unseen ~ $ wait</title>
+  <!--THEME-->
   <!--STYLES-->
   <!--BUNDLE-->
 </head>
@@ -23,6 +24,20 @@
         <svg class="chat-header__brand-svg" viewBox="0 0 464.303 100" preserveAspectRatio="xMinYMid slice" role="img" aria-label="{{landing.title}}"
           xmlns="http://www.w3.org/2000/svg"><!--LOGO-COMPACT--></svg>
       </a>
+      <div class="theme-toggle" role="radiogroup" aria-label="{{themeToggle.label}}">
+        <label class="icon-button theme-toggle__option" data-tooltip="{{themeToggle.light}}">
+          <input class="sr-only" type="radio" name="theme" autocomplete="off" data-testid="theme-light" aria-label="{{themeToggle.light}}">
+          <!--ICON:sun-->
+        </label>
+        <label class="icon-button theme-toggle__option" data-tooltip="{{themeToggle.system}}">
+          <input class="sr-only" type="radio" name="theme" autocomplete="off" data-testid="theme-system" aria-label="{{themeToggle.system}}" checked>
+          <!--ICON:screen-->
+        </label>
+        <label class="icon-button theme-toggle__option" data-tooltip="{{themeToggle.dark}}">
+          <input class="sr-only" type="radio" name="theme" autocomplete="off" data-testid="theme-dark" aria-label="{{themeToggle.dark}}">
+          <!--ICON:moon-->
+        </label>
+      </div>
     </header>
     <div class="chat__card">
       <div class="chat__card-top"></div>

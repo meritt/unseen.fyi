@@ -6,13 +6,18 @@ import { sessionState } from '../src/state/session-state.ts';
 const originalDoc = (globalThis as { document?: unknown }).document;
 
 let calls: number;
+let activeViewTransition: unknown;
 let transitionFactory: () => { ready: Promise<void>; finished: Promise<void> };
 
 beforeEach(() => {
   calls = 0;
   transitionFactory = () => ({ ready: Promise.resolve(), finished: Promise.resolve() });
+  activeViewTransition = null;
   Object.defineProperty(globalThis, 'document', {
     value: {
+      get activeViewTransition(): unknown {
+        return activeViewTransition;
+      },
       startViewTransition: (cb: () => void): unknown => {
         calls += 1;
         cb();
@@ -37,6 +42,17 @@ describe('runStateTransition', () => {
       ran += 1;
     });
     expect(calls).toBe(1);
+    expect(ran).toBe(1);
+  });
+
+  test('updates the DOM without interrupting a transition that is already running', () => {
+    sessionState.value = 'ACTIVE';
+    activeViewTransition = {};
+    let ran = 0;
+    runStateTransition(() => {
+      ran += 1;
+    });
+    expect(calls).toBe(0);
     expect(ran).toBe(1);
   });
 

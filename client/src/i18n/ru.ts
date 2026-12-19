@@ -86,6 +86,12 @@ export const ru: Dict = {
   langToggle: {
     label: 'Язык',
   },
+  themeToggle: {
+    label: 'Тема',
+    light: 'Светлая',
+    system: 'Как в системе',
+    dark: 'Тёмная',
+  },
   errors: {
     duplicateTab: 'Эта сессия уже открыта в другой вкладке',
   },

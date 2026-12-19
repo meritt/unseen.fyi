@@ -81,6 +81,12 @@ export type Dict = {
   readonly langToggle: {
     readonly label: string;
   };
+  readonly themeToggle: {
+    readonly label: string;
+    readonly light: string;
+    readonly system: string;
+    readonly dark: string;
+  };
   readonly errors: {
     readonly duplicateTab: string;
   };
@@ -170,6 +176,12 @@ export const en: Dict = {
   },
   langToggle: {
     label: 'Language',
+  },
+  themeToggle: {
+    label: 'Theme',
+    light: 'Light',
+    system: 'System',
+    dark: 'Dark',
   },
   errors: {
     duplicateTab: 'This session is already open in another tab',

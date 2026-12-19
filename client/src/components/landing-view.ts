@@ -9,6 +9,7 @@ import { sweepAllOpaqueDirsForBfcache } from '../storage/opfs-transfers.ts';
 import { icon } from './icons.ts';
 import { versionStamp } from './version-stamp.ts';
 import './language-toggle.ts';
+import './theme-toggle.ts';
 
 const SECRET_LENGTH = 32;
 
@@ -42,6 +43,7 @@ export class LandingView extends LitElement {
   override render(): unknown {
     return html`
       <main class="landing">
+        <theme-toggle class="landing__theme"></theme-toggle>
         <div class="landing__inner">
           <h1 class="landing__logo" data-testid="landing-logo">
             <span class="sr-only">Unseen — end-to-end encrypted one-on-one chat</span>

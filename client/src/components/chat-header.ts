@@ -6,6 +6,7 @@ import { UNSEEN_LOGO_COMPACT } from '../assets/unseen-svg-source.ts';
 import { lang, t } from '../i18n/lang.ts';
 import { sessionMode, sessionState } from '../state/session-state.ts';
 import './mode-status-badge.ts';
+import './theme-toggle.ts';
 import './upgrade-button.ts';
 
 export class ChatHeader extends LitElement {
@@ -71,6 +72,7 @@ export class ChatHeader extends LitElement {
         </a>
         ${showUpgrade ? html`<upgrade-button></upgrade-button>` : nothing}
         ${showStatus ? html`<mode-status-badge></mode-status-badge>` : nothing}
+        <theme-toggle></theme-toggle>
       </header>
     `;
   }

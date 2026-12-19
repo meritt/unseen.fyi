@@ -197,11 +197,11 @@ const renderStyleTag = (resolved: Resolved): string => {
   return `<link rel="stylesheet" href="${resolved.href}" integrity="${resolved.integrity}" crossorigin="anonymous">`;
 };
 
-const renderScriptTag = (resolved: Resolved): string => {
+const renderScriptTag = (resolved: Resolved, attributes = ''): string => {
   if (!isProd) {
-    return `<script type="module" src="${resolved.href}"></script>`;
+    return `<script type="module"${attributes} src="${resolved.href}"></script>`;
   }
-  return `<script type="module" src="${resolved.href}" integrity="${resolved.integrity}" crossorigin="anonymous"></script>`;
+  return `<script type="module"${attributes} src="${resolved.href}" integrity="${resolved.integrity}" crossorigin="anonymous"></script>`;
 };
 
 const renderPreloadTag = (resolved: Resolved): string => {
@@ -290,6 +290,7 @@ const renderStamp = (): string => {
 
 const renderShell = async (
   templateName: string,
+  themeHtml: string,
   stylesHtml: string,
   bundleHtml: string,
 ): Promise<void> => {
@@ -299,6 +300,7 @@ const renderShell = async (
     .replace('<!--LOGO-COMPACT-->', UNSEEN_LOGO_COMPACT)
     .replace('<!--STAMP-->', renderStamp())
     .replaceAll(/<!--ICON:(?<name>[\w-]+)-->/gu, (_match, name: string) => iconMarkup(name))
+    .replace('<!--THEME-->', themeHtml)
     .replace('<!--STYLES-->', stylesHtml)
     .replace('<!--BUNDLE-->', bundleHtml);
   const html = isProd ? stripTestId(expanded) : expanded;
@@ -310,6 +312,7 @@ const assetName = `${ASSETS_DIR}/${isProd ? '[name]-[hash].[ext]' : '[name].[ext
 const buildConfig: Bun.BuildConfig = {
   entrypoints: [
     path.join(__dirname, 'src/main.ts'),
+    path.join(__dirname, 'src/state/theme.ts'),
     path.join(__dirname, 'src/styles/core.css'),
     path.join(__dirname, 'src/domain/markdown-worker.ts'),
     path.join(__dirname, 'src/workers/file-probe-worker.ts'),
@@ -346,15 +349,20 @@ const buildOnce = async (): Promise<void> => {
     throw new Error('build failed');
   }
 
-  const jsEntry = result.outputs.find(
-    (output) =>
-      output.kind === 'entry-point' &&
-      output.path.endsWith('.js') &&
-      path.basename(output.path).startsWith('main'),
-  );
-  if (jsEntry === undefined) {
-    throw new Error('no main JS entry-point in build output');
-  }
+  const findEntry = (name: string): Bun.BuildArtifact => {
+    const entry = result.outputs.find(
+      (output) =>
+        output.kind === 'entry-point' &&
+        output.path.endsWith('.js') &&
+        path.basename(output.path).startsWith(name),
+    );
+    if (entry === undefined) {
+      throw new Error(`no ${name} JS entry-point in build output`);
+    }
+    return entry;
+  };
+  const jsEntry = findEntry('main');
+  const themeEntry = findEntry('theme');
   const cssEntry = result.outputs.find(
     (output) => output.kind === 'asset' && output.path.endsWith('.css'),
   );
@@ -383,9 +391,13 @@ const buildOnce = async (): Promise<void> => {
       : `${preloadLinks}\n    ${renderScriptTag(resolvedJs)}`;
 
   const stylesHtml = renderStyleTag(resolvedCss);
+  const themeHtml = renderScriptTag(
+    await resolve(themeEntry.path, sources),
+    ' async blocking="render"',
+  );
 
-  await renderShell('index.html', stylesHtml, bundleHtml);
-  await renderShell('r402.html', stylesHtml, bundleHtml);
+  await renderShell('index.html', themeHtml, stylesHtml, bundleHtml);
+  await renderShell('r402.html', themeHtml, stylesHtml, bundleHtml);
 
   for (const fileName of [
     'favicon.svg',
