@@ -14,6 +14,10 @@ export const HELLO_DEADLINE_MS = 5000;
 
 export const BUFFER_THRESHOLD_BYTES = 256 * 1024;
 
+export const PEER_BUFFER_LOW_BYTES = 256 * 1024;
+
+export const PEER_BUFFER_HIGH_BYTES = 512 * 1024;
+
 export const PEER_BUFFER_CAP_BYTES = 8_388_608;
 
 export const MAX_FILE_SIZE_BYTES = 104_857_600;

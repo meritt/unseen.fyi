@@ -34,6 +34,7 @@ export const testConfig = (overrides: Partial<Config> = {}): Config => ({
   gracePeriodMs: 300_000,
   sweepIntervalMs: 30_000,
   keepaliveIntervalMs: 20_000,
+  peerStallMs: 120_000,
   maxConnections: 1000,
   ...overrides,
 });

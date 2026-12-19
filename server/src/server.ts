@@ -114,6 +114,7 @@ export const startServer = (config: Config): StartedServer => {
       sendPings: false,
       open: handlers.open,
       message: handlers.message,
+      drain: handlers.drain,
       close: handlers.close,
     },
   });

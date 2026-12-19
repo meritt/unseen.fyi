@@ -165,6 +165,7 @@ describe('cleanup sweep', () => {
         return 1;
       },
       close: (): void => undefined,
+      getBufferedAmount: (): number => 0,
     };
     const room = registry.create('abc', stubWs as never);
     room.state = 'HALF_OPEN';

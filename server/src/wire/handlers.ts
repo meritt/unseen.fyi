@@ -1,5 +1,5 @@
 import { hexEncode } from '@unseen/shared/crypto/encoding.ts';
-import { HELLO_DEADLINE_MS, MAX_WIRE_BYTES, PEER_BUFFER_CAP_BYTES } from '@unseen/shared/limits.ts';
+import { HELLO_DEADLINE_MS, MAX_WIRE_BYTES } from '@unseen/shared/limits.ts';
 import { PROTOCOL_VERSION } from '@unseen/shared/protocol-version.ts';
 import {
   type ClientFrame,
@@ -17,8 +17,9 @@ import type { Config } from '../config.ts';
 import type { MetricsCounters } from '../metrics/counters.ts';
 import type { IpLimiter } from '../ratelimit/ip-limiter.ts';
 import { consumeRelayToken, createRelayBucket } from '../ratelimit/relay-bucket.ts';
+import { holdSender, isOverflowing, onReceiverDrain, releaseSender } from '../room/flow.ts';
 import { addPeer, getPeer, type Room, type RoomRegistry } from '../room/registry.ts';
-import { safeSend, sendErrorAndClose } from '../room/send.ts';
+import { endSocket, safeSend, sendErrorAndClose, WS_CLOSE_INTERNAL } from '../room/send.ts';
 import type { ConnectionData } from '../types.ts';
 
 const GRACE_MS_HINT = 5 * 60 * 1000;
@@ -35,6 +36,7 @@ export type HandlerDeps = {
 export type Handlers = {
   open: (ws: ServerWebSocket<ConnectionData>) => void;
   message: (ws: ServerWebSocket<ConnectionData>, data: string | Buffer | Uint8Array) => void;
+  drain: (ws: ServerWebSocket<ConnectionData>) => void;
   close: (ws: ServerWebSocket<ConnectionData>) => void;
 };
 
@@ -45,19 +47,27 @@ export const createInitialConnectionData = (ip: string, config: Config): Connect
   ip,
   admitted: false,
   helloTimer: undefined,
+  stallTimer: undefined,
   relayBucket: createRelayBucket(config.relayBucket),
   handshakeForwards: 0,
 });
 
 const clearHelloTimer = (ws: ServerWebSocket<ConnectionData>): void => {
-  if (ws.data.helloTimer !== undefined) {
-    clearTimeout(ws.data.helloTimer);
-    ws.data.helloTimer = undefined;
-  }
+  clearTimeout(ws.data.helloTimer);
+  ws.data.helloTimer = undefined;
 };
 
 const roomOf = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): Room | undefined =>
   ws.data.roomId === undefined ? undefined : deps.registry.get(ws.data.roomId);
+
+const dropPair = (room: Room, reason: string, deps: HandlerDeps): void => {
+  deps.registry.delete(room.roomId);
+  for (const socket of [room.initiator, room.joiner]) {
+    if (socket !== undefined) {
+      endSocket(socket, WS_CLOSE_INTERNAL, reason);
+    }
+  }
+};
 
 const toArrayBuffer = (data: string | Buffer | Uint8Array): ArrayBuffer | undefined =>
   data instanceof ArrayBuffer ? data : undefined;
@@ -118,22 +128,11 @@ const handleJoinOrResume = (
     remaining.data.state = 'PAIRED';
   }
   if (safeSend(ws, encodeAck(slot)) === 'dropped') {
-    deps.registry.remove(existing, ws);
-    if (remaining !== undefined && remaining !== ws) {
-      ws.close(1011, 'ack_dropped');
-      remaining.close(1011, 'ack_dropped');
-    }
-    deps.registry.delete(existing.roomId);
+    dropPair(existing, 'ack_dropped', deps);
     return;
   }
-  if (
-    remaining !== undefined &&
-    remaining !== ws &&
-    safeSend(remaining, encodePeerJoined()) === 'dropped'
-  ) {
-    ws.close(1011, 'peer_joined_dropped');
-    remaining.close(1011, 'peer_joined_dropped');
-    deps.registry.delete(existing.roomId);
+  if (remaining !== undefined && safeSend(remaining, encodePeerJoined()) === 'dropped') {
+    dropPair(existing, 'peer_joined_dropped', deps);
   }
 };
 
@@ -223,17 +222,17 @@ const handleForward = (
     }
     ws.data.handshakeForwards += 1;
   }
-  if (peer.getBufferedAmount() > PEER_BUFFER_CAP_BYTES) {
-    ws.close(1011, 'peer_buffer_overflow');
-    peer.close(1011, 'peer_buffer_overflow');
-    deps.registry.delete(room.roomId);
+  if (isOverflowing(peer)) {
+    dropPair(room, 'peer_buffer_overflow', deps);
     return;
   }
-  if (safeSend(peer, buf) === 'dropped') {
-    sendErrorAndClose(ws, 'INTERNAL');
-    sendErrorAndClose(peer, 'INTERNAL');
-    deps.registry.delete(room.roomId);
+  const status = safeSend(peer, buf);
+  if (status === 'dropped') {
+    dropPair(room, 'forward_dropped', deps);
     return;
+  }
+  if (status === 'queued') {
+    holdSender(ws, peer, deps.config.peerStallMs, () => dropPair(room, 'peer_stalled', deps));
   }
   if (type === MSG_RELAY) {
     deps.counters.incRelay();
@@ -267,14 +266,24 @@ const handleMessage = (
   sendErrorAndClose(ws, 'INVALID_PAYLOAD');
 };
 
+const handleDrain = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): void => {
+  const room = roomOf(ws, deps);
+  const sender = room === undefined ? undefined : getPeer(room, ws);
+  if (sender !== undefined) {
+    onReceiverDrain(sender, ws);
+  }
+};
+
 const handleClose = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): void => {
   clearHelloTimer(ws);
+  releaseSender(ws);
   const room = roomOf(ws, deps);
   if (room === undefined || deps.registry.remove(room, ws) === 'closed') {
     return;
   }
   const remaining = room.initiator ?? room.joiner;
-  if (remaining !== undefined && remaining !== ws) {
+  if (remaining !== undefined) {
+    releaseSender(remaining);
     safeSend(remaining, encodePeerDisconnected(GRACE_MS_HINT));
   }
 };
@@ -307,6 +316,7 @@ export const createHandlers = (deps: HandlerDeps): Handlers => {
       startHelloTimer(ws);
     },
     message: (ws, data): void => handleMessage(ws, data, deps),
+    drain: (ws): void => handleDrain(ws, deps),
     close: (ws): void => {
       if (ws.data.admitted) {
         openConnections -= 1;
