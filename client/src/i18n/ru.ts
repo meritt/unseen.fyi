@@ -13,10 +13,10 @@ export const ru: Dict = {
     composerPlaceholder: 'Напишите сообщение',
     composerTooLong: 'Слишком длинное сообщение',
     sendButton: 'Отправить',
-    earlierRemoved: 'Старые сообщения скрыты.',
-    newMessages: '{count} новых ↓',
+    earlierRemoved: 'Старые сообщения удалены',
+    newMessages: 'Новых: {count} ↓',
     system: {
-      waitingForPeer: 'Ждём, пока собеседник присоединится по [link].',
+      waitingForPeer: 'Ждём, пока собеседник присоединится по [link]',
       linkLabel: 'ссылке',
       copyLink: 'Скопировать',
       sessionStarted: 'Сессия начата. Сообщения исчезнут после её окончания.',
@@ -25,14 +25,14 @@ export const ru: Dict = {
       textsUndelivered: 'Ваши последние сообщения не дошли. Отправьте их ещё раз.',
       sessionEnded: 'Сессия закончена',
       modeDowngradedToRam:
-        'Продолжаем без ключа доступа — сообщения исчезнут при обновлении страницы.',
-      modeUpgradedLocally: 'Ваша сторона сессии защищена.',
-      peerModeUpgraded: 'Собеседник защитил сессию со своей стороны.',
+        'Продолжаем без ключа доступа — сообщения исчезнут при обновлении страницы',
+      modeUpgradedLocally: 'Ваша сторона сессии защищена',
+      peerModeUpgraded: 'Собеседник защитил сессию со своей стороны',
       modeUpgradeInvited: 'Собеседник защитил свою сторону. [action].',
       modeUpgradeInvitedAction: 'Защитите свою',
-      modeUpgradeDismissedByUser: 'Защита сессии отклонена.',
+      modeUpgradeDismissedByUser: 'Защита сессии отклонена',
       modeUpgradeFailed: 'Не удалось защитить сессию. Режим не изменён.',
-      sessionHardened: 'Сессия укреплена.',
+      sessionHardened: 'Сессия укреплена',
     },
     placeholder: {
       connecting: 'Соединение…',
@@ -46,8 +46,8 @@ export const ru: Dict = {
       loadFailed: 'Не удалось загрузить чат. Обновите страницу, чтобы попробовать снова.',
     },
     resumeLocked: {
-      title: 'Сессия заблокирована. Подтвердите passkey, чтобы продолжить.',
-      retry: 'Подтвердить passkey',
+      title: 'Сессия заблокирована. Подтвердите ключ доступа, чтобы продолжить.',
+      retry: 'Подтвердить ключ доступа',
       end: 'Завершить сессию',
     },
     mode: {
@@ -72,7 +72,7 @@ export const ru: Dict = {
       },
       peerUnavailable: 'У собеседника файлы недоступны',
       unavailable: 'Файл больше недоступен',
-      sessionCapReached: 'Лимит передачи файлов для сессии исчерпан.',
+      sessionCapReached: 'Лимит передачи файлов для сессии исчерпан',
       percent: '{percent}%',
     },
   },
@@ -87,6 +87,6 @@ export const ru: Dict = {
     label: 'Язык',
   },
   errors: {
-    duplicateTab: 'Эта сессия уже открыта в другой вкладке.',
+    duplicateTab: 'Эта сессия уже открыта в другой вкладке',
   },
 };
