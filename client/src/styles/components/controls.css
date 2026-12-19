@@ -12,3 +12,165 @@
 .icon > * {
   vector-effect: non-scaling-stroke;
 }
+
+.button,
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  corner-shape: squircle;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.button {
+  min-block-size: var(--control-md);
+  padding-inline: var(--space-5);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.button--sm {
+  min-block-size: var(--control-sm);
+  padding-inline: var(--space-3);
+}
+
+.button--lg {
+  min-block-size: var(--control-lg);
+  padding-inline: var(--space-6);
+  font-size: var(--text-md);
+}
+
+.button--lg .icon,
+.icon-button--md .icon {
+  inline-size: var(--icon-md);
+  block-size: var(--icon-md);
+}
+
+.button--primary {
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+
+.button--danger {
+  color: var(--danger);
+  border-color: currentColor;
+}
+
+.button--secondary {
+  color: var(--fg-muted);
+  border-color: var(--border);
+}
+
+.button--quiet {
+  min-block-size: var(--control-xs);
+  padding-inline: var(--space-2);
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+
+.icon-button {
+  inline-size: var(--control-xs);
+  block-size: var(--control-xs);
+  color: var(--fg-muted);
+}
+
+.icon-button--md {
+  inline-size: var(--control-md);
+  block-size: var(--control-md);
+}
+
+@media (hover: hover) {
+  .button--primary:where(:hover) {
+    background: var(--accent-strong);
+  }
+
+  .button--danger:where(:hover) {
+    background: var(--danger-soft);
+  }
+
+  .button--secondary:where(:hover) {
+    color: var(--danger);
+    border-color: currentColor;
+  }
+
+  .button--quiet:where(:hover),
+  .icon-button:where(:hover) {
+    color: var(--link);
+    background: var(--accent-soft);
+  }
+
+  .icon-button--danger:where(:hover) {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+}
+
+.button:disabled,
+.icon-button:disabled {
+  color: var(--fg-disabled);
+  cursor: not-allowed;
+}
+
+.button:disabled {
+  background: var(--surface-disabled);
+}
+
+.icon-button:disabled {
+  background: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      color var(--transition-fast),
+      background var(--transition-fast),
+      corner-shape var(--transition-spring),
+      transform var(--transition-spring);
+  }
+
+  .icon-button {
+    transition:
+      color var(--transition-fast),
+      background var(--transition-fast),
+      transform var(--transition-press);
+  }
+
+  .icon-button .icon {
+    transition: transform var(--transition-press);
+  }
+
+  @media (hover: hover) {
+    .button:hover:not(:disabled, [data-tooltip]) {
+      transform: scale(1.03);
+    }
+  }
+
+  .button:active:not(:disabled, [data-tooltip]) {
+    corner-shape: superellipse(3);
+    transform: scale(0.94);
+    transition-duration: 0.12s;
+  }
+
+  /* keeps a press at the edge on the button while it shrinks, otherwise the click is lost */
+  .button:active:not(:disabled, [data-tooltip])::after {
+    position: absolute;
+    inset: -5%;
+    content: "";
+  }
+
+  .icon-button:active:not(:disabled, [data-tooltip]) {
+    transform: scale(0.97);
+  }
+
+  /* a transform on the button itself would move its fixed tooltip */
+  .icon-button[data-tooltip]:active:not(:disabled) .icon {
+    transform: scale(0.9);
+  }
+}

@@ -10,7 +10,7 @@ const closeAll = async (...contexts: readonly BrowserContext[]): Promise<void> =
 };
 
 test('burn navigates within 1500ms even when OPFS removeEntry hangs', async ({ browser }) => {
-  const aliceContext = await browser.newContext();
+  const aliceContext = await browser.newContext({ reducedMotion: 'reduce' });
   const bobContext = await browser.newContext();
   try {
     const alice = await aliceContext.newPage();

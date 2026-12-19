@@ -18,8 +18,7 @@
 [data-tooltip]::after {
   position: fixed;
   position-anchor: --tooltip;
-  bottom: anchor(top);
-  left: anchor(center);
+  position-area: top;
   z-index: 100;
   padding: var(--space-1) var(--space-2);
   font-family: var(--font-sans);
@@ -31,17 +30,24 @@
   content: attr(data-tooltip);
   background: var(--fg);
   border-radius: var(--radius-sm);
+  corner-shape: squircle;
   opacity: 0%;
-  translate: -50% -4px;
+  translate: 0 -4px;
   transition:
     opacity var(--transition-fast),
     transform var(--transition-press);
   pointer-events: none;
 }
 
-[data-tooltip]:hover::after,
-[data-tooltip]:focus-visible::after {
+[data-tooltip]:focus-visible::after,
+[data-tooltip]:has(:focus-visible)::after {
   opacity: 100%;
+}
+
+@media (hover: hover) {
+  [data-tooltip]:hover::after {
+    opacity: 100%;
+  }
 }
 
 button[data-tooltip]:disabled:hover::after {

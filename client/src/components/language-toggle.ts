@@ -37,6 +37,7 @@ export class LanguageToggle extends LitElement {
       <div class="language-toggle" role="group" aria-label=${t('langToggle.label')}>
         <button
           type="button"
+          class="icon-button"
           data-testid="lang-en"
           lang="en"
           aria-pressed=${lang.value === 'en' ? 'true' : 'false'}
@@ -46,6 +47,7 @@ export class LanguageToggle extends LitElement {
         </button>
         <button
           type="button"
+          class="icon-button"
           data-testid="lang-ru"
           lang="ru"
           aria-pressed=${lang.value === 'ru' ? 'true' : 'false'}

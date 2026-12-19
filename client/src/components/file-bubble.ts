@@ -116,7 +116,7 @@ export class FileBubble extends LitElement {
     return html`
       <button
         type="button"
-        class="file-bubble__icon-button file-bubble__icon-button--${glyph}"
+        class=${glyph === 'cross' ? 'icon-button icon-button--danger' : 'icon-button'}
         data-testid=${testid}
         aria-label=${ariaLabel}
         data-tooltip=${ariaLabel}
@@ -205,7 +205,7 @@ export class FileBubble extends LitElement {
       >
         <button
           type="button"
-          class="file-bubble__name-link"
+          class="link file-bubble__name-link"
           data-testid="file-download"
           aria-label=${t('chat.fileTransfer.downloadAria', { name: state.name })}
           @click=${this.#onDownloadClicked}

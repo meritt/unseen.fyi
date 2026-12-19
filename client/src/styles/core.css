@@ -13,6 +13,5 @@
 @import "./components/language-toggle.css" layer(components);
 @import "./components/version-stamp.css" layer(components);
 @import "./components/file-bubble.css" layer(components);
-@import "./components/upgrade-button.css" layer(components);
 @import "./components/mode-status-badge.css" layer(components);
 @import "./utilities.css" layer(utilities);

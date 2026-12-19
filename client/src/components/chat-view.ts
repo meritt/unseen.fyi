@@ -611,7 +611,7 @@ export class ChatView extends LitElement {
         <span
           >${before}<button
             type="button"
-            class="chat__system-action-inline"
+            class="link"
             data-testid="mode-upgrade-invite-action"
             @click=${this.#onUpgradeRequested}
           >
@@ -640,11 +640,7 @@ export class ChatView extends LitElement {
           ><a href=${url} data-testid="invite-link" @click=${this.#onLinkClick}>${linkText}</a
           >${after}<button
             type="button"
-            class=${
-              this.#copyConfirmed
-                ? 'chat__invite-copy chat__invite-copy--copied'
-                : 'chat__invite-copy'
-            }
+            class=${`icon-button chat__invite-copy ${this.#copyConfirmed ? 'chat__invite-copy--copied' : ''}`}
             data-testid="copy-link"
             aria-label=${t('chat.system.copyLink')}
             data-tooltip=${t('chat.system.copyLink')}
@@ -715,7 +711,7 @@ export class ChatView extends LitElement {
       return html`
         <button
           type="button"
-          class="composer__attach"
+          class="icon-button icon-button--md"
           data-testid="composer-attach"
           aria-label=${t('chat.fileTransfer.attachAria')}
           aria-description=${state.tooltip}
@@ -729,7 +725,7 @@ export class ChatView extends LitElement {
     return html`
       <button
         type="button"
-        class="composer__attach"
+        class="icon-button icon-button--md"
         data-testid="composer-attach"
         aria-label=${t('chat.fileTransfer.attachAria')}
         data-tooltip=${t('chat.fileTransfer.attachAria')}
@@ -752,7 +748,7 @@ export class ChatView extends LitElement {
         <span class="composer__file-size">${formatSize(file.size)}</span>
         <button
           type="button"
-          class="composer__file-remove"
+          class="icon-button icon-button--md icon-button--danger"
           data-testid="attached-remove"
           aria-label=${t('chat.fileTransfer.removeAttachment')}
           data-tooltip=${t('chat.fileTransfer.removeAttachment')}
@@ -794,7 +790,7 @@ export class ChatView extends LitElement {
           ></textarea>
           <button
             type="button"
-            class="composer__send"
+            class="button button--primary composer__send"
             data-testid="send"
             ?disabled=${!enabled || this.#draftTooLong}
             aria-description=${this.#draftTooLong ? t('chat.composerTooLong') : nothing}
@@ -903,7 +899,7 @@ export class ChatView extends LitElement {
         <div class="chat__resume-locked-actions">
           <button
             type="button"
-            class="chat__resume-locked-action chat__resume-locked-action--primary"
+            class="button button--primary"
             data-testid="resume-locked-retry"
             @click=${this.#onRetryResume}
           >
@@ -911,7 +907,7 @@ export class ChatView extends LitElement {
           </button>
           <button
             type="button"
-            class="chat__resume-locked-action chat__resume-locked-action--secondary"
+            class="button button--secondary"
             data-testid="resume-locked-end"
             @click=${this.#onEndLockedSession}
           >
@@ -971,10 +967,11 @@ export class ChatView extends LitElement {
         <chat-header .prfCapable=${this.#prfCapable}></chat-header>
         <div class="chat__card">
           <div class="chat__card-top">
+            ${ending ? this.#renderPlaceholder() : nothing}
             ${
               sasPanelVisible
                 ? html`<sas-badge class="chat__sas" .sas=${this.#sas}></sas-badge>`
-                : html`<span class="chat__sas chat__sas--placeholder"></span>`
+                : nothing
             }
             ${
               burnVisible
@@ -983,7 +980,7 @@ export class ChatView extends LitElement {
             }
           </div>
           <hr class="chat__card-divider" />
-          ${this.#renderPlaceholder()}
+          ${ending ? nothing : this.#renderPlaceholder()}
           <ul
             class="chat__feed"
             role="log"
@@ -1006,7 +1003,7 @@ export class ChatView extends LitElement {
             unread > 0 && !this.#autoScrollAtBottom
               ? html`<button
                   type="button"
-                  class="chat__new-badge"
+                  class="button button--sm button--primary chat__new-badge"
                   data-testid="auto-scroll-badge"
                   @click=${this.#onJumpToBottom}
                 >

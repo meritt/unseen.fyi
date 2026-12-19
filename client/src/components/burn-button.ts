@@ -1,4 +1,4 @@
-import { html, LitElement } from 'lit';
+import { html, LitElement, nothing, type TemplateResult } from 'lit';
 
 import { lang, t } from '../i18n/lang.ts';
 import { icon } from './icons.ts';
@@ -26,6 +26,7 @@ export class BurnButton extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.style.setProperty('--burn-window', `${String(ARM_TIMEOUT_MS)}ms`);
     this.#subs = new AbortController();
     const { signal } = this.#subs;
     lang.subscribe(() => this.requestUpdate(), { signal });
@@ -58,7 +59,7 @@ export class BurnButton extends LitElement {
   };
 
   override render(): unknown {
-    const classes = this._armed ? 'burn-button burn-button--armed' : 'burn-button';
+    const classes = `button button--sm button--danger burn-button ${this._armed ? 'burn-button--armed' : ''}`;
     const armedLabel = t('panic.confirm');
     const fullLabel = t('header.burn');
     const shortLabel = t('header.burnShort');
@@ -71,15 +72,17 @@ export class BurnButton extends LitElement {
         aria-pressed=${this._armed ? 'true' : 'false'}
         @click=${this.#onClick}
       >
-        ${icon('flame')}
-        ${
-          this._armed
-            ? html`<span>${armedLabel}</span>`
-            : html`<span class="burn-button__label burn-button__label--full">${fullLabel}</span>
-                <span class="burn-button__label burn-button__label--short">${shortLabel}</span>`
-        }
+        ${this.#face(
+          html`<span class="burn-button__label--full">${fullLabel}</span>
+            <span class="burn-button__label--short">${shortLabel}</span>`,
+        )}
+        ${this._armed ? this.#face(html`<span>${armedLabel}</span>`) : nothing}
       </button>
     `;
+  }
+
+  #face(label: TemplateResult): TemplateResult {
+    return html` <span class="burn-button__face"> ${icon('flame')} ${label} </span> `;
   }
 }
 

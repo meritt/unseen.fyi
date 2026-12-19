@@ -1,4 +1,5 @@
 .composer {
+  anchor-name: --composer;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -16,13 +17,14 @@
 .composer__row {
   display: flex;
   gap: var(--space-2);
-  align-items: stretch;
+  align-items: flex-end;
   inline-size: 100%;
 }
 
 .composer__field {
   flex: 1;
-  min-block-size: 2.5rem;
+  min-inline-size: 0;
+  min-block-size: var(--control-md);
   max-block-size: 8rem;
   field-sizing: content;
   padding: var(--space-2) 0;
@@ -39,37 +41,18 @@
 }
 
 .composer__field:placeholder-shown {
+  text-overflow: ellipsis;
   caret-shape: auto;
 }
 
 .composer__field::placeholder {
-  color: var(--fg-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
 }
 
 .composer__field:disabled {
-  cursor: not-allowed;
-}
-
-.composer__send {
-  flex: none;
-  padding: var(--space-2) var(--space-5);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--accent-fg);
-  background: var(--accent);
-  border-radius: var(--radius-full);
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast);
-}
-
-.composer__send:hover:not(:disabled) {
-  background: var(--accent-strong);
-}
-
-.composer__send:disabled {
-  color: var(--fg-disabled);
-  background: var(--surface-disabled);
   cursor: not-allowed;
 }
 
@@ -80,7 +63,7 @@
   }
 
   50% {
-    box-shadow: 0 0 0 6px color-mix(in oklch, var(--accent) 18%, transparent);
+    box-shadow: 0 0 0 6px alpha(from var(--accent) / 18%);
   }
 }
 
@@ -101,7 +84,7 @@
   gap: var(--space-2);
   align-items: center;
   margin: 0;
-  padding: var(--space-1) var(--space-6) 0;
+  padding: 0;
   font-size: var(--text-sm);
   color: var(--fg-muted);
 }
@@ -109,8 +92,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .composer__file {
     transition:
-      opacity var(--transition-fast) ease,
-      transform var(--transition-fast) ease;
+      opacity var(--transition-fast),
+      transform var(--transition-fast);
   }
 
   @starting-style {
@@ -119,6 +102,11 @@
       transform: translateY(4px);
     }
   }
+}
+
+.composer__file .icon {
+  inline-size: var(--icon-sm);
+  block-size: var(--icon-sm);
 }
 
 .composer__file-name {
@@ -132,91 +120,4 @@
 
 .composer__file-size {
   flex: none;
-  color: var(--fg-muted);
-}
-
-.composer__file-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 44px;
-  block-size: 44px;
-  margin-inline-start: var(--space-1);
-  padding: 0;
-  color: var(--fg-faint);
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast),
-    transform var(--transition-press);
-}
-
-.composer__file-remove svg {
-  inline-size: 14px;
-  block-size: 14px;
-  transition: transform var(--transition-press);
-}
-
-.composer__file-remove:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
-.composer__file-remove:active svg {
-  transform: scale(0.9);
-}
-
-.composer__attach {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  align-self: center;
-  justify-content: center;
-  inline-size: 44px;
-  block-size: 44px;
-  padding: 0;
-  color: var(--fg-muted);
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast),
-    transform var(--transition-press);
-}
-
-.composer__attach svg {
-  inline-size: 18px;
-  block-size: 18px;
-  transition: transform var(--transition-press);
-}
-
-.composer__attach:hover:not(:disabled) {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.composer__attach:active:not(:disabled) svg {
-  transform: scale(0.9);
-}
-
-.composer__attach:disabled {
-  color: var(--fg-disabled);
-  cursor: not-allowed;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .composer__file-remove,
-  .composer__attach {
-    transition:
-      color var(--transition-fast),
-      background var(--transition-fast);
-  }
-
-  .composer__file-remove:active svg,
-  .composer__attach:active:not(:disabled) svg {
-    transform: none;
-  }
 }

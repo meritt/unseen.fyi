@@ -87,7 +87,7 @@ test('a file larger than the peer buffer arrives verified', async ({ browser }) 
       buffer: Buffer.alloc(3 * 1024 * 1024, 'unseen'),
     });
     await alice.locator('.composer__send').click();
-    await bob.locator('.file-bubble--offer .file-bubble__icon-button--check').click();
+    await bob.locator('.file-bubble--offer .icon-button:not(.icon-button--danger)').click();
     await expect(bob.locator('.file-bubble--attachment')).toBeVisible({ timeout: 45_000 });
     await send(bob, alice, 'got it');
   } finally {

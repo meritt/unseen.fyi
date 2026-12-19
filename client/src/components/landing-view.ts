@@ -96,7 +96,7 @@ export class LandingView extends LitElement {
           <p class="landing__tagline">${t('landing.tagline')}</p>
           <button
             type="button"
-            class="landing__create"
+            class="button button--lg button--primary landing__create"
             data-testid="create-room"
             @click=${this.#onCreate}
           >

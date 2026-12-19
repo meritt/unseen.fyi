@@ -302,37 +302,39 @@ const renderShell = async (
   await Bun.write(path.join(OUT_DIR, templateName), minifyHtml(html));
 };
 
+const assetName = `${ASSETS_DIR}/${isProd ? '[name]-[hash].[ext]' : '[name].[ext]'}`;
+
+const buildConfig: Bun.BuildConfig = {
+  entrypoints: [
+    path.join(__dirname, 'src/main.ts'),
+    path.join(__dirname, 'src/styles/core.css'),
+    path.join(__dirname, 'src/domain/markdown-worker.ts'),
+    path.join(__dirname, 'src/workers/file-probe-worker.ts'),
+    path.join(__dirname, 'src/workers/file-send-worker.ts'),
+    path.join(__dirname, 'src/workers/file-receive-worker.ts'),
+  ],
+  outdir: OUT_DIR,
+  target: 'browser',
+  format: 'esm',
+  development: !isProd,
+  cssTarget: ['chrome159', 'firefox162', 'safari27.3'],
+  splitting: isProd,
+  minify: isProd,
+  sourcemap: isProd ? 'none' : 'linked',
+  publicPath: '/',
+  naming: { entry: assetName, chunk: assetName, asset: assetName },
+  define: {
+    __UNSEEN_WS_URL__: JSON.stringify(wsUrl),
+    __UNSEEN_DEV__: JSON.stringify(!isProd),
+    __UNSEEN_VERSION__: JSON.stringify(releaseSha),
+  },
+  plugins: isProd ? [stripTestIdPlugin] : [],
+};
+
 const buildOnce = async (): Promise<void> => {
   cleanOutDir();
 
-  const result = await Bun.build({
-    entrypoints: [
-      path.join(__dirname, 'src/main.ts'),
-      path.join(__dirname, 'src/styles/core.css'),
-      path.join(__dirname, 'src/domain/markdown-worker.ts'),
-      path.join(__dirname, 'src/workers/file-probe-worker.ts'),
-      path.join(__dirname, 'src/workers/file-send-worker.ts'),
-      path.join(__dirname, 'src/workers/file-receive-worker.ts'),
-    ],
-    outdir: OUT_DIR,
-    target: 'browser',
-    format: 'esm',
-    splitting: isProd,
-    minify: isProd,
-    sourcemap: isProd ? 'none' : 'linked',
-    publicPath: '/',
-    naming: {
-      entry: isProd ? `${ASSETS_DIR}/[name]-[hash].[ext]` : `${ASSETS_DIR}/[name].[ext]`,
-      chunk: isProd ? `${ASSETS_DIR}/[name]-[hash].[ext]` : `${ASSETS_DIR}/[name].[ext]`,
-      asset: isProd ? `${ASSETS_DIR}/[name]-[hash].[ext]` : `${ASSETS_DIR}/[name].[ext]`,
-    },
-    define: {
-      __UNSEEN_WS_URL__: JSON.stringify(wsUrl),
-      __UNSEEN_DEV__: JSON.stringify(!isProd),
-      __UNSEEN_VERSION__: JSON.stringify(releaseSha),
-    },
-    plugins: isProd ? [stripTestIdPlugin] : [],
-  });
+  const result = await Bun.build(buildConfig);
 
   if (!result.success) {
     for (const log of result.logs) {

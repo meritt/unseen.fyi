@@ -1,10 +1,4 @@
-html,
-body {
-  font-family: var(--font-sans);
-  font-size: var(--text-base);
-  font-feature-settings: "ss01", "cv11";
-  line-height: var(--line-normal);
-  color: var(--fg);
+html {
   background: var(--bg);
 }
 
@@ -12,6 +6,26 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-feature-settings: "ss01", "cv11";
+  line-height: var(--line-normal);
+  color: var(--fg);
+}
+
+a,
+.link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: var(--link);
+  transition: color var(--transition-fast);
+}
+
+@media (hover: hover) {
+  a:hover,
+  .link:hover {
+    color: var(--link-strong);
+  }
 }
 
 app-root {
@@ -19,7 +33,7 @@ app-root {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }
 

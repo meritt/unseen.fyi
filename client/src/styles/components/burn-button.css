@@ -1,36 +1,62 @@
-.burn-button {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  padding: 6px 14px;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--danger);
-  background: transparent;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-full);
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast);
+@property --burn-left {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
 }
 
-.burn-button:hover {
-  background: var(--danger-soft);
+.burn-button {
+  display: inline-grid;
 }
 
 .burn-button--armed {
-  color: var(--accent-fg);
-  background: var(--danger);
+  color: var(--danger-fg);
+  background: var(--danger-fill);
+  border-color: transparent;
 }
 
-.burn-button--armed:hover {
-  background: var(--danger-strong);
+@media (hover: hover) {
+  .burn-button--armed:hover {
+    background: var(--danger-fill-strong);
+  }
 }
 
-.burn-button__icon {
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
+@media (prefers-reduced-motion: no-preference) {
+  .burn-button--armed {
+    position: relative;
+  }
+
+  .burn-button--armed::before {
+    position: absolute;
+    inset: -5px;
+    padding: 2px;
+    content: "";
+    background: conic-gradient(var(--danger) var(--burn-left), transparent 0);
+    mask:
+      linear-gradient(#000000 0 0) content-box exclude,
+      linear-gradient(#000000 0 0);
+    border-radius: inherit;
+    corner-shape: inherit;
+    animation: burn-countdown var(--burn-window) linear forwards;
+    pointer-events: none;
+  }
+}
+
+@keyframes burn-countdown {
+  to {
+    --burn-left: 0%;
+  }
+}
+
+.burn-button__face {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+}
+
+.burn-button--armed > .burn-button__face:first-child {
+  visibility: hidden;
 }
 
 .burn-button__label--short {
@@ -47,12 +73,13 @@
   }
 }
 
-@container chat (width < 380px) {
+@container chat (width < 420px) {
   .burn-button__label--short {
     display: none;
   }
 
   .burn-button:not(.burn-button--armed) {
-    padding: 6px 10px;
+    inline-size: var(--control-sm);
+    padding: 0;
   }
 }

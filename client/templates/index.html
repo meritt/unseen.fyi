@@ -22,7 +22,8 @@
   <meta name="twitter:description"
     content="End-to-end encrypted one-on-one chat that disappears. No sign-ups, no data stored. A demonstration of the native web platform.">
   <meta name="twitter:image" content="https://unseen.fyi/og-image.png">
-  <meta name="theme-color" content="#efeee9">
+  <meta name="theme-color" content="#ededed" media="(prefers-color-scheme: light)" data-scheme="light">
+  <meta name="theme-color" content="#181818" media="(prefers-color-scheme: dark)" data-scheme="dark">
   <link href="/favicon.svg" rel="icon" type="image/svg+xml">
   <title>peer@unseen ~ $ wait</title>
   <!--STYLES-->
@@ -38,7 +39,7 @@
           xmlns="http://www.w3.org/2000/svg"></svg>
       </h1>
       <p class="landing__tagline">{{landing.tagline}}</p>
-      <button class="landing__create" data-testid="create-room" type="button">
+      <button class="button button--lg button--primary landing__create" data-testid="create-room" type="button">
         <span>{{landing.createButton}}</span>
         <!--ICON:arrow-->
       </button>
@@ -55,8 +56,8 @@
     </div>
     <footer class="landing__footer">
       <div class="language-toggle" role="group" aria-label="{{langToggle.label}}">
-        <button data-testid="lang-en" type="button" lang="en" aria-pressed="true">en</button>
-        <button data-testid="lang-ru" type="button" lang="ru" aria-pressed="false">ру</button>
+        <button class="icon-button" data-testid="lang-en" type="button" lang="en" aria-pressed="true">en</button>
+        <button class="icon-button" data-testid="lang-ru" type="button" lang="ru" aria-pressed="false">ру</button>
       </div>
       <p class="landing__footer-note">{{landing.footerNote}} <!--STAMP--></p>
     </footer>

@@ -30,8 +30,9 @@ export class UpgradeButton extends LitElement {
     return html`
       <button
         type="button"
-        class="upgrade-button"
+        class="button button--quiet"
         data-testid="upgrade-button"
+        aria-label=${t('chat.upgrade.button')}
         @click=${this.#onClick}
       >
         ${icon('shield')}
