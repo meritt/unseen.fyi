@@ -42,14 +42,6 @@ const compress = (
   );
 };
 
-const hexDigest = (bytes: Uint8Array<ArrayBuffer>): string => {
-  let out = '';
-  for (const byte of bytes) {
-    out += byte.toString(16).padStart(2, '0');
-  }
-  return out;
-};
-
 const computeEtag = async (
   file: ReturnType<typeof Bun.file>,
   filePath: string,
@@ -58,9 +50,7 @@ const computeEtag = async (
   if (cached !== undefined) {
     return cached;
   }
-  const raw = await file.bytes();
-  const digest = await crypto.subtle.digest('SHA-256', raw);
-  const etag = `W/"${hexDigest(new Uint8Array(digest))}"`;
+  const etag = `W/"${Bun.CryptoHasher.hash('sha256', await file.bytes(), 'hex')}"`;
   etagCache.set(filePath, etag);
   return etag;
 };

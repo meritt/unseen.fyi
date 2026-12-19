@@ -4,18 +4,17 @@ const formatters = new Map<string, Intl.NumberFormat>();
 
 const formatter = (locale: string, unit: string, digits: number): Intl.NumberFormat => {
   const key = `${locale}:${unit}:${String(digits)}`;
-  let cached = formatters.get(key);
-  if (cached === undefined) {
-    cached = new Intl.NumberFormat(locale, {
-      style: 'unit',
-      unit,
-      unitDisplay: 'short',
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
-    formatters.set(key, cached);
-  }
-  return cached;
+  return formatters.getOrInsertComputed(
+    key,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: 'unit',
+        unit,
+        unitDisplay: 'short',
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }),
+  );
 };
 
 export const formatSize = (bytes: number): string => {

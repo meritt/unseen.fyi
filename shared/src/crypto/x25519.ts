@@ -30,23 +30,7 @@ export const deriveSharedSecret = async (
   return new Uint8Array(bits);
 };
 
-export const isAllZero = (bytes: Bytes): boolean => {
-  for (let i = 0; i < bytes.length; i++) {
-    if (bytes[i] !== 0) {
-      return false;
-    }
-  }
-  return true;
-};
+export const isAllZero = (bytes: Bytes): boolean => bytes.every((byte) => byte === 0);
 
-export const bytesEqual = (a: Bytes, b: Bytes): boolean => {
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-  return true;
-};
+export const bytesEqual = (a: Bytes, b: Bytes): boolean =>
+  a.length === b.length && a.every((byte, index) => byte === b[index]);

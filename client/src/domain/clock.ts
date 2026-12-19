@@ -3,5 +3,5 @@ export type Clock = {
 };
 
 export const browserClock: Clock = {
-  nowIso: (): string => new Date().toISOString(),
+  nowIso: (): string => Temporal.Now.instant().toString({ smallestUnit: 'millisecond' }),
 };

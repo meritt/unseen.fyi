@@ -1,4 +1,4 @@
-import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
+import { bytesEqual } from '@unseen/shared/crypto/x25519.ts';
 
 import type { ChatView } from './components/chat-view.ts';
 import './components/landing-view.ts';
@@ -34,18 +34,6 @@ const VIEW_TAG = {
   landing: 'landing-view',
   chat: 'chat-view',
 } as const satisfies Record<Exclude<Route['kind'], 'invalid'>, string>;
-
-const bytesEqual = (a: Bytes | undefined, b: Bytes): boolean => {
-  if (a === undefined || a.length !== b.length) {
-    return false;
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-  return true;
-};
 
 type ChatViewModule = { readonly ChatView: new () => ChatView };
 let chatModule: ChatViewModule | undefined;
