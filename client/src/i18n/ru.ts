@@ -13,7 +13,6 @@ export const ru: Dict = {
     composerPlaceholder: 'Напишите сообщение',
     composerTooLong: 'Слишком длинное сообщение',
     sendButton: 'Отправить',
-    sasComparePrompt: 'Сверьте эмодзи, чтобы убедиться, что говорите с нужным человеком.',
     earlierRemoved: 'Старые сообщения скрыты.',
     newMessages: '{count} новых ↓',
     system: {
@@ -51,14 +50,11 @@ export const ru: Dict = {
       end: 'Завершить сессию',
     },
     mode: {
-      statusRam: 'История живёт только в этой вкладке',
       statusPrf: 'Эта вкладка переживёт обновление',
       statusHardened: 'Сессия укреплена',
     },
     upgrade: {
       button: 'Защитить сессию',
-      peerInvitedAccept: 'Защитить',
-      peerInvitedDismiss: 'Не сейчас',
     },
     fileTransfer: {
       attachAria: 'Прикрепить файл',
@@ -72,7 +68,6 @@ export const ru: Dict = {
       cancelled: 'Передача отменена',
       failed: {
         sender: 'Не удалось отправить файл. Попробуйте снова.',
-        receiver: 'Не удалось получить файл.',
       },
       peerUnavailable: 'У собеседника файлы недоступны',
       unavailable: 'Файл больше недоступен',
@@ -85,23 +80,12 @@ export const ru: Dict = {
     burnShort: 'Уничтожить',
   },
   panic: {
-    title: 'Уничтожить сессию',
-    body: 'Это закроет соединение и удалит ключи. Восстановить нельзя. Продолжить?',
     confirm: 'Уничтожить',
-    cancel: 'Отмена',
   },
   langToggle: {
     label: 'Язык',
-    en: 'EN',
-    ru: 'RU',
   },
   errors: {
     duplicateTab: 'Эта сессия уже открыта в другой вкладке.',
-  },
-  md: {
-    tooComplex: 'слишком сложно для отображения',
-  },
-  time: {
-    justNow: 'только что',
   },
 };

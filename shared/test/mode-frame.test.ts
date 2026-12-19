@@ -14,10 +14,6 @@ import {
   decodeModeUpgradedPayload,
   decodeRekeyDonePayload,
   decodeRekeyPubkeyPayload,
-  encodeModeUpgradedPayload,
-  encodeRekeyAckPayload,
-  encodeRekeyDonePayload,
-  encodeRekeyInitPayload,
 } from '../src/wire/mode-frame.ts';
 
 describe('mode-frame kind byte constants', () => {
@@ -30,7 +26,7 @@ describe('mode-frame kind byte constants', () => {
       RELAY_KIND_REKEY_ACK,
       RELAY_KIND_REKEY_DONE,
     ];
-    expect(bytes).toEqual([0x00, 0x01, 0x10, 0x11, 0x12, 0x13]);
+    expect(bytes).toStrictEqual([0x00, 0x01, 0x10, 0x11, 0x12, 0x13]);
     expect(new Set(bytes).size).toBe(bytes.length);
   });
 
@@ -59,37 +55,26 @@ describe('mode-frame kind byte constants', () => {
 });
 
 describe('mode-frame payload codecs', () => {
-  test('mode_upgraded: empty payload round-trip', () => {
-    const encoded = encodeModeUpgradedPayload();
-    expect(encoded.byteLength).toBe(0);
-    expect(decodeModeUpgradedPayload(encoded)).toBe(true);
+  test('mode_upgraded accepts only an empty payload', () => {
+    expect(decodeModeUpgradedPayload(new Uint8Array(0))).toBe(true);
     expect(decodeModeUpgradedPayload(new Uint8Array(1))).toBe(false);
   });
 
-  test('rekey_init / rekey_ack: 32-byte pubkey round-trip', () => {
-    const pub = new Uint8Array(32);
-    crypto.getRandomValues(pub);
-    const initBuf = encodeRekeyInitPayload(pub);
-    expect(initBuf.byteLength).toBe(32);
-    expect(decodeRekeyPubkeyPayload(initBuf)).toEqual(pub);
-
-    const ackBuf = encodeRekeyAckPayload(pub);
-    expect(decodeRekeyPubkeyPayload(ackBuf)).toEqual(pub);
-  });
-
-  test('rekey_init / rekey_ack throw on non-32-byte input', () => {
-    expect(() => encodeRekeyInitPayload(new Uint8Array(31))).toThrow();
-    expect(() => encodeRekeyAckPayload(new Uint8Array(33))).toThrow();
+  test('a rekey pubkey is returned as a copy of the payload', () => {
+    const payload = crypto.getRandomValues(new Uint8Array(32));
+    const pub = decodeRekeyPubkeyPayload(payload);
+    expect(pub).toStrictEqual(payload);
+    expect(pub).not.toBe(payload);
   });
 
   test('decodeRekeyPubkeyPayload rejects wrong length', () => {
     expect(decodeRekeyPubkeyPayload(new Uint8Array(0))).toBeUndefined();
-    expect(decodeRekeyPubkeyPayload(new Uint8Array(16))).toBeUndefined();
+    expect(decodeRekeyPubkeyPayload(new Uint8Array(31))).toBeUndefined();
+    expect(decodeRekeyPubkeyPayload(new Uint8Array(33))).toBeUndefined();
     expect(decodeRekeyPubkeyPayload(new Uint8Array(64))).toBeUndefined();
   });
 
-  test('rekey_done: empty payload round-trip', () => {
-    expect(encodeRekeyDonePayload().byteLength).toBe(0);
+  test('rekey_done accepts only an empty payload', () => {
     expect(decodeRekeyDonePayload(new Uint8Array(0))).toBe(true);
     expect(decodeRekeyDonePayload(new Uint8Array(1))).toBe(false);
   });

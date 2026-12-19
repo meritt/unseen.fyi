@@ -12,8 +12,6 @@ export const SWEEP_INTERVAL_MS = 30_000;
 
 export const HELLO_DEADLINE_MS = 5000;
 
-export const WAIT_FOR_RESUME_PROBE_MS = 10_000;
-
 export const BUFFER_THRESHOLD_BYTES = 256 * 1024;
 
 export const PEER_BUFFER_CAP_BYTES = 8_388_608;

@@ -16,7 +16,7 @@ import type { Config } from '../config.ts';
 import type { MetricsCounters } from '../metrics/counters.ts';
 import type { IpLimiter } from '../ratelimit/ip-limiter.ts';
 import { consumeRelayToken, createRelayBucket } from '../ratelimit/relay-bucket.ts';
-import { addPeer, getPeer, hasFreeSlot, type RoomRegistry } from '../room/registry.ts';
+import { addPeer, getPeer, type RoomRegistry } from '../room/registry.ts';
 import { safeSend, sendErrorAndClose } from '../room/send.ts';
 import type { ConnectionData } from '../types.ts';
 
@@ -116,10 +116,6 @@ const handleJoinOrResume = (
     return;
   }
   if (existing.state === 'HALF_OPEN' && frame.intent !== 'resume') {
-    sendErrorAndClose(ws, 'ROOM_FULL');
-    return;
-  }
-  if (!hasFreeSlot(existing)) {
     sendErrorAndClose(ws, 'ROOM_FULL');
     return;
   }

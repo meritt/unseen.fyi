@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { ServerWebSocket } from 'bun';
 
-import { addPeer, createRoomRegistry, getPeer, hasFreeSlot } from '../src/room/registry.ts';
+import { addPeer, createRoomRegistry, getPeer } from '../src/room/registry.ts';
 import type { ConnectionData } from '../src/types.ts';
 import { stubWs as makeStub } from './_helpers/harness.ts';
 
@@ -34,14 +34,6 @@ describe('room registry', () => {
     const room = registry.create('abc', stubWs());
     addPeer(room, stubWs());
     expect(addPeer(room, stubWs())).toBe('full');
-  });
-
-  test('hasFreeSlot reflects occupancy', () => {
-    const registry = createRoomRegistry();
-    const room = registry.create('abc', stubWs());
-    expect(hasFreeSlot(room)).toBe(true);
-    addPeer(room, stubWs());
-    expect(hasFreeSlot(room)).toBe(false);
   });
 
   test('remove returns half_open while a peer remains', () => {

@@ -11,7 +11,6 @@ type Dict = {
     readonly composerPlaceholder: string;
     readonly composerTooLong: string;
     readonly sendButton: string;
-    readonly sasComparePrompt: string;
     readonly earlierRemoved: string;
     readonly newMessages: string;
     readonly system: {
@@ -48,14 +47,11 @@ type Dict = {
       readonly end: string;
     };
     readonly mode: {
-      readonly statusRam: string;
       readonly statusPrf: string;
       readonly statusHardened: string;
     };
     readonly upgrade: {
       readonly button: string;
-      readonly peerInvitedAccept: string;
-      readonly peerInvitedDismiss: string;
     };
     readonly fileTransfer: {
       readonly attachAria: string;
@@ -67,7 +63,7 @@ type Dict = {
       readonly cancel: string;
       readonly downloadAria: string;
       readonly cancelled: string;
-      readonly failed: { readonly sender: string; readonly receiver: string };
+      readonly failed: { readonly sender: string };
       readonly peerUnavailable: string;
       readonly unavailable: string;
       readonly sessionCapReached: string;
@@ -79,24 +75,13 @@ type Dict = {
     readonly burnShort: string;
   };
   readonly panic: {
-    readonly title: string;
-    readonly body: string;
     readonly confirm: string;
-    readonly cancel: string;
   };
   readonly langToggle: {
     readonly label: string;
-    readonly en: string;
-    readonly ru: string;
   };
   readonly errors: {
     readonly duplicateTab: string;
-  };
-  readonly md: {
-    readonly tooComplex: string;
-  };
-  readonly time: {
-    readonly justNow: string;
   };
 };
 
@@ -113,7 +98,6 @@ export const en: Dict = {
     composerPlaceholder: 'Type a message',
     composerTooLong: 'Message too long',
     sendButton: 'Send',
-    sasComparePrompt: 'Compare these emojis to make sure you’re talking to the right person.',
     earlierRemoved: 'Earlier messages removed.',
     newMessages: '{count} new ↓',
     system: {
@@ -150,14 +134,11 @@ export const en: Dict = {
       end: 'End session',
     },
     mode: {
-      statusRam: 'History lives in this tab only',
       statusPrf: 'This tab survives reload',
       statusHardened: 'Session strengthened',
     },
     upgrade: {
       button: 'Protect session',
-      peerInvitedAccept: 'Protect',
-      peerInvitedDismiss: 'Not now',
     },
     fileTransfer: {
       attachAria: 'Attach a file',
@@ -171,7 +152,6 @@ export const en: Dict = {
       cancelled: 'Transfer cancelled',
       failed: {
         sender: 'Could not send file. Try again.',
-        receiver: 'Could not receive file.',
       },
       peerUnavailable: 'Peer can’t receive files',
       unavailable: 'File no longer available',
@@ -184,24 +164,13 @@ export const en: Dict = {
     burnShort: 'Burn',
   },
   panic: {
-    title: 'Destroy this session',
-    body: 'This closes the connection and erases all keys. Recovery is impossible. Continue?',
     confirm: 'Burn',
-    cancel: 'Cancel',
   },
   langToggle: {
     label: 'Language',
-    en: 'EN',
-    ru: 'RU',
   },
   errors: {
     duplicateTab: 'This session is already open in another tab.',
-  },
-  md: {
-    tooComplex: 'too complex to render',
-  },
-  time: {
-    justNow: 'just now',
   },
 };
 

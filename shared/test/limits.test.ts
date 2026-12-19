@@ -10,7 +10,6 @@ import {
   MAX_WIRE_BYTES,
   PEER_BUFFER_CAP_BYTES,
   SWEEP_INTERVAL_MS,
-  WAIT_FOR_RESUME_PROBE_MS,
 } from '../src/limits.ts';
 
 describe('protocol limits', () => {
@@ -34,15 +33,10 @@ describe('protocol limits', () => {
     expect(INITIATOR_WAIT_TIMEOUT_MS).toBe(5 * 60 * 1000);
   });
 
-  test('resume probe deadline is shorter than the grace window', () => {
-    expect(WAIT_FOR_RESUME_PROBE_MS).toBeLessThan(GRACE_PERIOD_MS);
-  });
-
-  test('cleanup sweep, hello deadline, and probe deadline are sub-minute', () => {
+  test('cleanup sweep and hello deadline are sub-minute', () => {
     const ONE_MINUTE_MS = 60_000;
     expect(SWEEP_INTERVAL_MS).toBeLessThan(ONE_MINUTE_MS);
     expect(HELLO_DEADLINE_MS).toBeLessThan(ONE_MINUTE_MS);
-    expect(WAIT_FOR_RESUME_PROBE_MS).toBeLessThan(ONE_MINUTE_MS);
   });
 
   test('server peer-buffer cap is strictly above the client threshold', () => {
