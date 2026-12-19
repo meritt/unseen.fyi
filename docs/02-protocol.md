@@ -21,9 +21,12 @@
 | `MAX_PLAINTEXT_BYTES`       | 8704          | длина `JSON.stringify(envelope)` в UTF-8                                              |
 | `MAX_WIRE_BYTES`            | 8736          | граница фрейма = 1 type + 1 kind + 12 nonce + 2 ct_len + 8704 + 16 GCM tag            |
 | `CHUNK_DATA_MAX_BYTES`      | 8692          | `MAX_PLAINTEXT_BYTES − 8 tid − 4 seq`                                                 |
+| `FILE_WINDOW_BYTES`         | 1 MiB         | сколько байт файла отправитель держит в пути сверх `received_bytes`                   |
 | `MAX_FILE_SIZE_BYTES`       | 100 MiB       | лимит на `file_offer.size`                                                            |
 | `SESSION_RECEIVE_CAP_BYTES` | 500 MiB       | суммарный лимит на принятые вложения за сессию                                        |
-| `PEER_BUFFER_CAP_BYTES`     | 8 MiB         | серверный лимит буфера пересылки (per-peer)                                           |
+| `PEER_BUFFER_HIGH_BYTES`    | 512 KiB       | буфер получателя, выше которого relay перестаёт читать отправителя                    |
+| `PEER_BUFFER_LOW_BYTES`     | 256 KiB       | буфер получателя, при котором чтение отправителя возобновляется                       |
+| `PEER_BUFFER_CAP_BYTES`     | 8 MiB         | жёсткий потолок буфера пересылки (per-peer)                                           |
 | `BUFFER_THRESHOLD_BYTES`    | 256 KiB       | порог backpressure клиентского send-pipeline                                          |
 | `HELLO_DEADLINE_MS`         | 5000          | slowloris: WS закрывается, если HELLO не пришёл                                       |
 | `GRACE_PERIOD_MS`           | 5 × 60 × 1000 | льготный период `HALF_OPEN`-комнаты, override `UNSEEN_GRACE_MS`                       |
@@ -63,7 +66,7 @@ new_session_key = HKDF(ikm  = ECDH(my_fresh_priv, peer_fresh_pub),
                        info = "unseen:v1:rekeyed-session-key", L = 32)         → AES-256-GCM
 ```
 
-Лексикографическая сортировка транскрипта даёт обеим сторонам одинаковый `session_key` независимо от роли. Исходный `session_key` всегда создаётся `extractable: true` — этого требует AES-KW wrap при opt-in апгрейде. Ключ после rekey non-extractable, `roomIdBytes` в info для `wrap_key` — 16 сырых байт, не hex.
+Лексикографическая сортировка транскрипта даёт обеим сторонам одинаковый `session_key`. Она же задаёт криптографическую роль: сторона с меньшим открытым ключом — initiator, с большим — joiner. Роль из ACK описывает только слот в комнате и порядок подключения; в nonce и rekey она не участвует, потому что relay не доверенный. Роль фиксируется на handshake и сохраняется при resume и rekey. Исходный `session_key` всегда создаётся `extractable: true` — этого требует AES-KW wrap при opt-in апгрейде. Ключ после rekey non-extractable, `roomIdBytes` в info для `wrap_key` — 16 сырых байт, не hex.
 
 ## Формат wire-фрейма
 
@@ -95,7 +98,7 @@ Wire-байт `0x06` (PEER_DISCONNECTED) и errorCode `0x06` (`OVER_CAPACITY`) �
 | `RELAY_KIND_REKEY_ACK`     | `0x12` | joiner шлёт свежий X25519 pubkey (32 байта)       |
 | `RELAY_KIND_REKEY_DONE`    | `0x13` | необязательный сигнал commit, payload пустой      |
 
-**AAD.** Каждый RELAY шифруется с AAD `"unseen:v1:" || [kind_byte]` — 11 байт. Это связывает `kind` с GCM tag: изменённый kind ломает аутентификацию, что исключает type confusion между msg и chunk. HANDSHAKE использует константный AAD `"unseen:v1:handshake"`.
+**AAD.** Каждый RELAY шифруется с AAD `"unseen:v1:" || [kind_byte]` — 11 байт. Это связывает `kind` с GCM tag: изменённый kind ломает аутентификацию, что исключает type confusion между msg и chunk. У HANDSHAKE два константных AAD: `"unseen:v1:handshake-commit"` для хеша ключа и `"unseen:v1:handshake"` для самого ключа, поэтому один кадр нельзя выдать за другой.
 
 ## Plaintext envelope
 
@@ -104,8 +107,8 @@ JSON в UTF-8, дискриминированное объединение по 
 ```typescript
 type PlaintextEnvelope =
   | { kind: 'msg'; body: string; t: string }
-  | { kind: 'resume'; _id: string }
-  | { kind: 'resume_ack'; _id: string }
+  | { kind: 'resume'; _id: string; received: number }
+  | { kind: 'resume_ack'; _id: string; received: number }
   | { kind: 'file_offer'; tid: string; name: string; size: number }
   | { kind: 'file_accept'; tid: string }
   | { kind: 'file_decline'; tid: string; reason: FileDeclineReason }
@@ -123,6 +126,7 @@ type PlaintextEnvelope =
 | `name`             | ≤ 1024 UTF-8 байт; получатель чистит имя сам (см. `03-client.md`)                            |
 | `size`             | safe integer ≥ 1; потолок `MAX_FILE_SIZE_BYTES` проверяет получатель, кодек его не применяет |
 | `received_bytes`   | safe integer ≥ 0                                                                             |
+| `received`         | safe integer ≥ 0: сколько сообщений `msg` принято за сессию                                  |
 | `sender_sha256`    | 64 шестнадцатеричных символа                                                                 |
 | `reason` (decline) | `'too_large' \| 'user_rejected' \| 'unsupported'`                                            |
 | `reason` (cancel)  | `'user_aborted' \| 'integrity_failure' \| 'session_rekey'`                                   |
@@ -134,21 +138,25 @@ Kinds `0x10`–`0x13` JSON не используют: их payload — сыры�
 
 ```
 1. Каждая сторона генерирует эфемерную пару X25519 (закрытый ключ non-extractable).
-2. Шифрует свой открытый ключ: AES-GCM(handshake_key, random nonce,
-   AAD = "unseen:v1:handshake", plaintext = eph_pub_raw) и шлёт HANDSHAKE.
-3. Получает HANDSHAKE от peer, расшифровывает → peer_eph_pub.
-4. shared_secret = ECDH(my_eph_priv, peer_eph_pub).
-5. Zero-secret guard: shared_secret не all-zero — открытые ключи малого порядка дают
+2. Шлёт первый HANDSHAKE — обязательство: AES-GCM(handshake_key, random nonce,
+   AAD = "unseen:v1:handshake-commit", plaintext = SHA-256(eph_pub_raw)).
+3. Получает обязательство peer и только после этого шлёт второй HANDSHAKE — сам ключ:
+   AES-GCM(handshake_key, random nonce, AAD = "unseen:v1:handshake", plaintext = eph_pub_raw).
+4. Получает ключ peer, сверяет SHA-256(peer_eph_pub) с его обязательством.
+5. shared_secret = ECDH(my_eph_priv, peer_eph_pub).
+6. Zero-secret guard: shared_secret не all-zero — открытые ключи малого порядка дают
    предсказуемый all-zero секрет.
-6. Reflection guard: peer_eph_pub !== my_eph_pub, иначе атакующий отзеркалил бы наш handshake.
-7. session_key и sas_bytes по формулам выше; переход в ACTIVE, SAS рядом с composer.
+7. Reflection guard: peer_eph_pub !== my_eph_pub, иначе атакующий отзеркалил бы наш handshake.
+8. session_key и sas_bytes по формулам выше; переход в ACTIVE, SAS в шапке карточки чата.
 ```
+
+Порядок «хеш, потом ключ» одинаков для обеих сторон и от роли не зависит. Участник посередине обязан зафиксировать свой ключ до того, как увидит чужой, поэтому подобрать ключ под совпадающий SAS он не может. Любое нарушение порядка, ошибка расшифровки или несовпадение хеша → terminate.
 
 ## SAS
 
 Short Authentication String — 5 эмодзи из замороженного пула в 256 эмодзи, то есть 40 бит энтропии; у каждого эмодзи есть EN- и RU-имя для устной сверки. Индексы берутся побайтово: `sas_display[i] = pool[sas_bytes[i]]`.
 
-Шага подтверждения в UI нет: пользователи сверяют по второму каналу параллельно с активной сессией, а при расхождении жмут burn. 40 бит достаточно против in-flight MITM (у атакующего одна попытка) и недостаточно против целенаправленного офлайн-перебора; модель угроз — `01-overview.md`.
+Шага подтверждения в UI нет: пользователи сверяют по второму каналу параллельно с активной сессией, а при расхождении жмут burn. Обмен хешами до ключей оставляет MITM одну попытку на handshake с вероятностью совпадения 2⁻⁴⁰; модель угроз — `01-overview.md`.
 
 ## Счётчики
 
@@ -173,7 +181,7 @@ Short Authentication String — 5 эмодзи из замороженного �
 
 ## Восстановление сессии
 
-Роль по URL неизвестна, начальный intent определяется хранилищем: зеркала нет (в том числе у любой пары в RAM-режиме) → `create`; зеркало есть (PRF после ACTIVE) → `resume`. Отказ `ROOM_ALREADY_EXISTS` на `create` означает, что комнату уже создал peer: клиент молча переоткрывает WS с `intent=join`, а счётчик поколения гасит запоздавшие кадры прежнего соединения.
+Роль по URL неизвестна, начальный intent определяется хранилищем: зеркала нет (в том числе у любой пары в RAM-режиме) → `create`; зеркало есть (PRF после ACTIVE) → `resume`. Зеркало используется только при обновлении страницы и обычном переходе (тип навигации `reload` или `navigate`). Страница, восстановленная браузером после сбоя или из истории (`back_forward`), очищает зеркало и начинает с `create`: браузер мог вернуть устаревшую запись, а её счётчики повторили бы уже использованные nonce. Отказ `ROOM_ALREADY_EXISTS` на `create` означает, что комнату уже создал peer: клиент молча переоткрывает WS с `intent=join`, а счётчик поколения гасит запоздавшие кадры прежнего соединения.
 
 Проверки на сервере:
 
@@ -187,16 +195,23 @@ Short Authentication String — 5 эмодзи из замороженного �
 
 ```
 1. Вернувшийся: при наличии зеркала unwrap session_key (WebAuthn PRF + AES-KW),
-   открывает WS с HELLO {intent: resume}, на ACK шлёт RELAY {kind: 'resume', _id}.
+   открывает WS с HELLO {intent: resume}, на ACK шлёт
+   RELAY {kind: 'resume', _id, received}.
 2. Оставшийся: видит PEER_JOINED, ставит режим приёма first-gap-allowed, принимает
-   RELAY при decrypt OK и counter > recv, отвечает RELAY {kind: 'resume_ack', _id}.
-3. Вернувшийся: получает resume_ack → ACTIVE.
-4. Оставшийся: после отправки resume_ack возвращает strict и переходит в ACTIVE.
+   RELAY при decrypt OK и counter > recv, отвечает
+   RELAY {kind: 'resume_ack', _id, received}.
+3. Вернувшийся: получает resume_ack → ACTIVE, досылает недошедшие сообщения.
+4. Оставшийся: после отправки resume_ack возвращает strict, переходит в ACTIVE
+   и досылает недошедшие сообщения.
 ```
+
+**Досылка сообщений.** Каждая сторона считает отправленные и принятые `msg` от начала сессии; счёт не зависит от `counterSend` и `counterRecv` и переживает rekey. `received` из probe или ack сообщает, сколько сообщений дошло, и отправитель шлёт остальные в исходном порядке с новыми счётчиками кадров. Новые сообщения уходят только в `ACTIVE`, после досылки, поэтому принятое всегда составляет начало отправленного: повторов и пропусков нет. `msg`, пришедший вернувшемуся до `resume_ack`, не показывается и не считается: peer дошлёт его.
+
+Отправитель держит в памяти последние `OUTBOX_MAX` = 30 сообщений — столько помещается в `BUFFER_THRESHOLD_BYTES` при максимальном размере кадра. Если недошедшего в памяти нет (страница отправителя перезагружена или сообщений больше предела), он видит системную строку `texts_undelivered`, а счёт продолжается с `received`. `received` больше отправленного → `terminate('resume_count_invalid')`. Передачи файлов не досылаются.
 
 Верхняя граница ожидания probe — серверный льготный период (5 минут), по истечении сервер шлёт PEER_LEFT.
 
-**Auto-reconnect только в PRF-режиме.** При собственном обрыве WS в ACTIVE, PEER_RECONNECTING или RESUMING: `BACKOFF_SCHEDULE_MS = [1, 2, 4, 8, 16, 30, 60]` секунд с кумулятивным потолком `RECONNECT_CUMULATIVE_CAP_MS` 5 минут, совпадающим с серверным льготным периодом; по достижении потолка `terminate('reconnect_exhausted')`. RAM-режим reconnect не делает: любой WS close завершает сессию. Первичное подключение (`CONNECTING`) через reconnect-движок не идёт.
+**Auto-reconnect только в PRF-режиме.** При собственном обрыве WS в ACTIVE, PEER_RECONNECTING или RESUMING: `BACKOFF_SCHEDULE_MS = [1, 2, 4, 8, 16, 30, 60]` секунд с кумулятивным потолком `RECONNECT_CUMULATIVE_CAP_MS` 5 минут, совпадающим с серверным льготным периодом; по достижении потолка `terminate('reconnect_exhausted')`. Временный отказ на `resume` повторяется по тому же расписанию: `ROOM_FULL` (relay ещё держит слот за прежним сокетом, например приостановленным), `OVER_CAPACITY` и `RATE_LIMITED`. RAM-режим reconnect не делает: любой WS close завершает сессию. Первичное подключение (`CONNECTING`) через reconnect-движок не идёт.
 
 После успешного resume используется **тот же** `session_key`: rekey между reconnect не делается. Изоляция ключевого материала — между сессиями (разные `secret` дают независимые `session_key`, `prfSalt` и WebAuthn credentials), не внутри одной.
 
@@ -210,7 +225,7 @@ Short Authentication String — 5 эмодзи из замороженного �
 
 **Фаза 1 → 2.** Пользователь нажимает кнопку повышения защиты, сессия переходит в `UPGRADING_LOCAL` с заблокированной отправкой. Запрашивается регистрация WebAuthn-passkey для комнаты с расширением PRF (eval на `prfSalt`). Отмена диалога возвращает в `ACTIVE` без изменений; отсутствие результата PRF или транспортная ошибка оставляют `ACTIVE` и RAM с системным сообщением `mode_upgrade_failed` — апгрейд опционален, его провал не трогает сессию. При успехе выводится `wrap_key`, `session_key` оборачивается AES-KW, пишется `StoredSession` с `mode_phase: 'soft'`, режим становится PRF, peer уведомляется RELAY `mode_upgraded`, сессия возвращается в `ACTIVE`.
 
-**Фаза 2 → 3** запускается, когда свой режим и режим peer оба PRF. Кто шлёт `rekey_init`, определяет роль initiator, известная с handshake.
+**Фаза 2 → 3** запускается, когда свой режим и режим peer оба PRF. `rekey_init` шлёт initiator по криптографической роли, выведенной на handshake.
 
 ```
 Initiator: переходит в REKEYING (отправка заблокирована, активные передачи файлов
@@ -267,6 +282,8 @@ type StoredSession = {
   k: string; // base64url(AES-KW(wrap_key, session_key_raw))
   s: string; // верхняя граница резервации counterSend, десятичный bigint
   n: string; // counterRecv, десятичный bigint
+  o: string; // отправлено сообщений msg, десятичное число
+  i: string; // принято сообщений msg, десятичное число
   cid: string; // base64url(credential.rawId)
   sas?: string; // base64url(5 байт SAS), для UI после F5
   mode_phase?: 'soft' | 'hardened';
@@ -274,7 +291,7 @@ type StoredSession = {
 };
 ```
 
-Инварианты: запись появляется только после `UPGRADING_LOCAL → ACTIVE` или `REKEYING → ACTIVE`, в RAM-режиме хранилище пусто; сырые байты `session_key` в хранилище не попадают, только wrapped; однобуквенные имена полей экономят место и меньше раскрывают схему при осмотре в DevTools. В `localStorage` разрешён ровно один ключ `'c7XmK9-bN4q'` со значением `'en' | 'ru'`; чувствительные данные там запрещены.
+Инварианты: запись появляется только после `UPGRADING_LOCAL → ACTIVE` или `REKEYING → ACTIVE`, в RAM-режиме хранилище пусто; сырые байты `session_key` в хранилище не попадают, только wrapped; однобуквенные имена полей экономят место и меньше раскрывают схему при осмотре в DevTools. В `localStorage` разрешён ровно один ключ `'c7XmK9-bN4q'` с выбранными языком и темой; чувствительные данные там запрещены.
 
 **OPFS.** Имя директории сессии — `base64url(HKDF(secret, "unseen:v1:opfs:transfers", 8))`, 11 символов. Singleton lock `OPFS_LOCK_NAME = 'X_TbN9q4-pZ'` координирует boot-sweep с активными передающими воркерами. На каждый boot чистятся все директории с непрозрачными именами, кроме текущей; на BFCache restore — все, поскольку страница уже выгружается. Живая сессия держит shared lock, имя которого совпадает с именем её директории (захват до создания директории, авто-release при уничтожении документа); sweep пропускает директории, чьи имена числятся held или pending в `navigator.locks.query()`, поэтому директория активной сессии в другой вкладке не удаляется. Имя lock совпадает с уже непрозрачным именем директории и новых данных не раскрывает.
 

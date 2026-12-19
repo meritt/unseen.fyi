@@ -8,7 +8,7 @@ Unseen exists to answer one question: how far does the **native web platform** r
 
 So the constraints are deliberate. One UI dependency (`lit`, for declarative rendering) and one narrow crypto dependency (`@noble/hashes`, only because Web Crypto's `subtle.digest` is one-shot and streaming file integrity needs an incremental SHA-256). Everything else is the platform: Web Crypto, WebAuthn, OPFS, Web Locks, the Navigation and View Transitions APIs, module Workers, and modern CSS. No framework, no polyfills, no transpilation to legacy targets, no compatibility shims.
 
-It targets **Chrome 155, Firefox 157, Safari 27**. Many of the capabilities below did not exist, or were not interoperable across all three, a year ago. That is the point.
+It targets **Chrome 159, Firefox 162, Safari 27.3**. Many of the capabilities below are only newly interoperable across all three. That is the point.
 
 ## Status and intended use
 
@@ -28,7 +28,7 @@ The design retains as little as possible. The relay holds no database, no accoun
 **Storage and files**
 
 - **OPFS with `createSyncAccessHandle`** inside a dedicated Worker: synchronous chunk I/O streams files up to 100 MiB without buffering them on the main thread. The directory name is HKDF-derived and swept on every boot.
-- **`sessionStorage` as the only persistence**: a single tab-bound, AES-KW-wrapped session key under an opaque HKDF-derived key name. Nothing else is written; `localStorage` holds only the language preference.
+- **`sessionStorage` as the only persistence**: a single tab-bound, AES-KW-wrapped session key under an opaque HKDF-derived key name. Nothing else is written; `localStorage` holds only the chosen language and theme.
 
 **Coordination and lifecycle**
 
@@ -36,23 +36,29 @@ The design retains as little as possible. The relay holds no database, no accoun
 - **Navigation API**: a same-document replace redirect sends any invalid route back to the landing page - no server round-trip, no distinguishable error view.
 - **BFCache-aware lifecycle** (`pagehide` / `pageshow` with `persisted`): forces a clean terminate on restore, so a back/forward navigation can never resurrect a stale key.
 - **Module Workers**: markdown parsing, the OPFS probe and both file-transfer pipelines run off the main thread.
+- **Explicit resource management** (`using`, `DisposableStack`): OPFS handles, probe workers and deadlines are released by scope, not by hand.
+- **Async-iterable streams**: the send worker walks a transferred `ReadableStream` with `for await`; leaving the loop cancels the source.
+- **`Temporal`**: the only wall clock in client code.
 
 **Interface and CSS**
 
-- **View Transitions** with an explicit skip-list for state changes that must never animate.
+- **View Transitions**, within the chat and across documents, with an explicit skip-list: leaving the chat is always a hard cut, so no snapshot of the conversation outlives it.
+- **Scroll-driven animations** and **`sibling-index()`**: the feed edge fade and the SAS stagger are pure CSS.
+- **WebGL2**: near the create button the landing logo comes apart into threads that spread over the page and melt away, drawn by hand-written shaders in a lazy chunk.
+- **`CloseWatcher`**: Escape or the Android back gesture disarms the burn button instead of leaving the page.
 - **CSS anchor positioning**: tooltips are positioned natively against their trigger, with no JS measurement and no positioning library.
 - **`field-sizing: content`**: the composer textarea autosizes in one CSS line.
-- **`oklch()`, `color-mix()`, `:has()`, `text-wrap: balance / pretty`, cascade `@layer`**: the design system is modern CSS with no preprocessor.
+- **`oklch()`, `light-dark()`, `alpha()`, `:has()`, `text-wrap: balance / pretty`, cascade `@layer`**: the design system is modern CSS with no preprocessor.
 
-Per-engine support for every capability, and the deliberate exceptions we still await, is tracked in [`BASELINE.md`](BASELINE.md).
+Per-engine support for every capability, and every platform gap the code works around, is listed in [`BASELINE.md`](BASELINE.md).
 
 ## Design principles
 
-- **Native first, no fallbacks.** If a feature isn't in the target release of all three engines, it isn't used - no polyfills, no legacy bundle.
+- **Native first, no fallbacks.** Core function uses only what the target release of all three engines ships - no polyfills, no legacy bundle. The few single-engine enhancements are listed in [`BASELINE.md`](BASELINE.md).
 - **Opaque relay.** The server sees connection metadata and fixed-layout frame headers, never a key or a byte of plaintext. RELAY frames are forwarded byte-for-byte.
 - **Ephemeral by default.** No database; closing the tab ends the session. Surviving a reload or a network blip is opt-in, through the WebAuthn PRF upgrade.
 - **Two-tier security.** Sessions start RAM-only. Users opt in to PRF mode through a per-room passkey for reload survivability; when both peers reach PRF, a coordinated X25519 rekey inside the encrypted channel swaps in a non-extractable key.
-- **Out-of-band verification.** A 5-emoji SAS derived from the session key is the only defence against an active MITM; peers compare it over a second channel.
+- **Out-of-band verification.** A 5-emoji SAS derived from the session key is the only defence against an active MITM; peers commit to their keys before revealing them and compare the emojis over a second channel.
 
 ## Layout
 
@@ -63,7 +69,7 @@ server/   Bun.serve relay, room registry, rate limiting, metrics, static serving
 test/     e2e/ (Playwright cross-browser), perf/ (Lighthouse + gzip budgets)
 ```
 
-Each workspace has its own `package.json` and `tsconfig.json` extending `tsconfig.core.json`. Type-checking is `bun check`; linting and formatting are `oxlint` and `oxfmt`.
+Each workspace has its own `package.json` and `tsconfig.json` extending `tsconfig.core.json`. Type-checking, linting and formatting are built into Bun: `bun check`, `bun lint` and `bun fmt`, the last two configured in `bunfig.toml`.
 
 ## Local development
 
@@ -73,9 +79,11 @@ Bun, at the version pinned in `package.json`. Run `bun install`, then:
 bun run dev:server          # WS + static on :3001
 bun run dev:client          # rebuild-on-save dev server on :5173
 bun run build:client        # client bundle; NODE_ENV=production adds SRI, splitting, hashed names
-bun run ci                  # format:check, lint, typecheck, audit, test, bundle budget
+bun run build:relay         # ahead-of-time executable with the client bundle inside
+bun run test:relay          # smoke test of that executable
+bun run ci                  # format:check, lint, typecheck, audit, test, bundle budget, relay build and smoke test
 bun run test                # bun:test across shared / client / server
-bun run test:e2e            # Playwright on chromium + firefox + webkit
+bun run test:e2e            # builds the relay executable, then Playwright on chromium + firefox + webkit
 bun run perf:lighthouse     # LCP / TBT / CLS budgets via headless Chrome
 ```
 

@@ -16,30 +16,35 @@
 - **Метрики.** Опциональный отдельный экземпляр `Bun.serve` на приватном порту, Prometheus-формат.
 - **Логирование и конфигурация.** Структурированный логгер с двойным allowlist в `stdout` / `stderr`, конфигурация через переменные окружения.
 
+## Сборка
+
+`bun run build:relay` компилирует relay заранее (AOT) в один исполняемый файл `dist/unseen` и вкладывает в него `client/dist`: хосту не нужны ни Bun, ни исходники, ни `node_modules`. В файле нет JIT-компилятора, поэтому юнит запрещает процессу исполняемую память, а `eval` и `new Function` отключены при сборке. `bun run test:relay` проверяет сам файл: вложенный клиент и его SRI, байтовую идентичность пересылки, выход по SIGTERM. `bun run test:e2e` собирает тот же файл и проверяет его в браузерах: чат двух участников, отказ третьему, передачу файла больше буфера получателя, возобновление после перезагрузки и завершение сессии.
+
 ## Конфигурация
 
 Все значения читаются один раз при старте; неподходящее значение — немедленный отказ запуска, а не тихий откат к умолчанию.
 
-| Переменная                                     | По умолчанию                   | Назначение                                                           |
-| ---------------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
-| `UNSEEN_HOST`                                  | `0.0.0.0`                      | хост привязки                                                        |
-| `UNSEEN_PORT`                                  | `3001`                         | порт привязки, целое в [1, 65535]                                    |
-| `UNSEEN_PROXY_HEADER`                          | — (адрес сокета)               | имя заголовка с IP клиента, например `x-forwarded-for`               |
-| `UNSEEN_ALLOWED_ORIGINS`                       | — (same-origin)                | CSV точных Origin, допустимых при WS upgrade                         |
-| `UNSEEN_CLIENT_DIST_DIR`                       | `client/dist`                  | абсолютный путь к статике рабочей сборки                             |
-| `UNSEEN_GRACE_MS`                              | `300000`                       | льготный период `HALF_OPEN`-комнаты                                  |
-| `UNSEEN_SWEEP_MS`                              | `30000`                        | период планировщика очистки                                          |
-| `UNSEEN_WS_KEEPALIVE_MS`                       | `20000`                        | интервал серверных WebSocket-пингов                                  |
-| `UNSEEN_MAX_CONNECTIONS`                       | `256`                          | потолок открытых WebSocket; худший случай очереди ≈ значение × 8 MiB |
-| `UNSEEN_RL_CONNECT_LIMIT` / `_REFILL_PER_SEC`  | `100` / `100/60`               | per-IP bucket на открытие соединения                                 |
-| `UNSEEN_RL_NEWROOM_LIMIT` / `_REFILL_PER_SEC`  | `10` / `10/60`                 | per-IP bucket на `intent=create`                                     |
-| `UNSEEN_RL_JOINROOM_LIMIT` / `_REFILL_PER_SEC` | `30` / `30/60`                 | per-IP bucket на `intent=join` и `intent=resume`                     |
-| `UNSEEN_RL_HEALTH_LIMIT` / `_REFILL_PER_SEC`   | `60` / `1`                     | per-IP bucket на `/healthz`                                          |
-| `UNSEEN_RL_RELAY_LIMIT` / `_REFILL_PER_SEC`    | `2000` / `200`                 | per-connection bucket на RELAY                                       |
-| `UNSEEN_METRICS_ENABLED`                       | `false`                        | `true` поднимает сервер `/metrics`                                   |
-| `UNSEEN_METRICS_USER` / `_PASS`                | — (обязательны при включённых) | учётные данные Basic auth                                            |
-| `UNSEEN_METRICS_BIND`                          | `127.0.0.1`                    | хост привязки metrics-сервера                                        |
-| `UNSEEN_METRICS_PORT`                          | `9101`                         | порт привязки metrics-сервера                                        |
+| Переменная                                     | По умолчанию                   | Назначение                                                                                     |
+| ---------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `UNSEEN_HOST`                                  | `0.0.0.0`                      | хост привязки                                                                                  |
+| `UNSEEN_PORT`                                  | `3001`                         | порт привязки, целое в [1, 65535]                                                              |
+| `UNSEEN_PROXY_HEADER`                          | — (адрес сокета)               | имя заголовка с IP клиента, например `x-forwarded-for`                                         |
+| `UNSEEN_ALLOWED_ORIGINS`                       | — (same-origin)                | CSV точных Origin, допустимых при WS upgrade                                                   |
+| `UNSEEN_CLIENT_DIST_DIR`                       | `client/dist`                  | абсолютный путь к статике рабочей сборки                                                       |
+| `UNSEEN_GRACE_MS`                              | `300000`                       | льготный период `HALF_OPEN`-комнаты                                                            |
+| `UNSEEN_SWEEP_MS`                              | `30000`                        | период планировщика очистки                                                                    |
+| `UNSEEN_WS_KEEPALIVE_MS`                       | `20000`                        | интервал серверных WebSocket-пингов                                                            |
+| `UNSEEN_PEER_STALL_MS`                         | `120000`                       | сколько отправитель ждёт получателя, который не читает                                         |
+| `UNSEEN_MAX_CONNECTIONS`                       | `256`                          | потолок открытых WebSocket; очередь на соединение держится около 512 KiB, жёсткий предел 8 MiB |
+| `UNSEEN_RL_CONNECT_LIMIT` / `_REFILL_PER_SEC`  | `100` / `100/60`               | per-IP bucket на открытие соединения                                                           |
+| `UNSEEN_RL_NEWROOM_LIMIT` / `_REFILL_PER_SEC`  | `10` / `10/60`                 | per-IP bucket на `intent=create`                                                               |
+| `UNSEEN_RL_JOINROOM_LIMIT` / `_REFILL_PER_SEC` | `30` / `30/60`                 | per-IP bucket на `intent=join` и `intent=resume`                                               |
+| `UNSEEN_RL_HEALTH_LIMIT` / `_REFILL_PER_SEC`   | `60` / `1`                     | per-IP bucket на `/healthz`                                                                    |
+| `UNSEEN_RL_RELAY_LIMIT` / `_REFILL_PER_SEC`    | `2000` / `200`                 | per-connection bucket на RELAY                                                                 |
+| `UNSEEN_METRICS_ENABLED`                       | `false`                        | `true` поднимает сервер `/metrics`                                                             |
+| `UNSEEN_METRICS_USER` / `_PASS`                | — (обязательны при включённых) | учётные данные Basic auth                                                                      |
+| `UNSEEN_METRICS_BIND`                          | `127.0.0.1`                    | хост привязки metrics-сервера                                                                  |
+| `UNSEEN_METRICS_PORT`                          | `9101`                         | порт привязки metrics-сервера                                                                  |
 
 `UNSEEN_METRICS_ENABLED=true` без USER и PASS — конфигурация отвергается при запуске.
 
@@ -50,13 +55,13 @@ GET /             → index.html (оболочка лендинга)
 GET /r402         → r402.html  (предрендеренный каркас чата)
 GET /healthz      → "ok", per-IP лимит, при исчерпании 429
 GET /assets/...   → статика по allowlist расширений
-GET /favicon.svg /robots.txt /sitemap.xml /og-image.png → статика
+GET /favicon.svg /apple-touch-icon.png /robots.txt /sitemap.xml /og-image.png → статика
 GET /ws           → WebSocket upgrade
 *                 → 404
 не-GET/HEAD       → 405 (Allow: GET, HEAD)
 ```
 
-Ассеты в `/assets/` ограничены набором расширений (`js`, `css`, `woff2`, `svg`, `png`, `webp`, `avif`, `ico`), остальные четыре файла разрешены точечно. Всё вне allowlist — 404.
+Ассеты в `/assets/` ограничены набором расширений (`js`, `css`, `woff2`, `svg`, `png`, `webp`, `avif`, `ico`), остальные пять файлов разрешены точечно. Всё вне allowlist — 404.
 
 Защита от обхода каталога: путь декодируется, резолвится и проверяется на принадлежность корню статики. Allowlist не пропускает символ `%`, поэтому percent-encoded `..` не проходит ни сопоставление, ни проверку резолвинга.
 
@@ -107,7 +112,7 @@ SHA-384 SRI для скриптов, стилей и modulepreload встраи�
 1. **Origin.** Без `UNSEEN_ALLOWED_ORIGINS` принимается только same-origin; со списком — точное совпадение. Отсутствует или не совпал → 403.
 2. **Клиентский IP.** С `UNSEEN_PROXY_HEADER` берётся последний токен заголовка и только если это корректный IP, иначе откат на адрес сокета. IPv4-mapped IPv6 (`::ffff:x.x.x.x`) нормализуется в IPv4; пустой или отсутствующий адрес сводится к общему bucket `unknown`.
 
-Отказ `Bun.serve` в апгрейде даёт 426. Успешный апгрейд учитывается счётчиком подключений. Per-WS состояние: фаза (`PENDING_HELLO` / `WAITING_FOR_PEER` / `PAIRED`), `roomId`, роль, IP, hello-таймер, RELAY-bucket и счётчик форвардов HANDSHAKE.
+Отказ `Bun.serve` в апгрейде даёт 426. Успешный апгрейд учитывается счётчиком подключений. Per-WS состояние: фаза (`PENDING_HELLO` / `WAITING_FOR_PEER` / `PAIRED`), `roomId`, роль, IP, hello-таймер, таймер застоя, RELAY-bucket и счётчик форвардов HANDSHAKE.
 
 ### Open
 
@@ -127,16 +132,28 @@ ACK и PEER_JOINED доставляются транзакционно: при �
 Принимаются только в `PAIRED`:
 
 - `byteLength > MAX_WIRE_BYTES` → `MESSAGE_TOO_LARGE`.
-- HANDSHAKE длиной ≠ `HANDSHAKE_FRAME_LENGTH` (61) → `INVALID_PAYLOAD`; более одного HANDSHAKE на соединение → `BAD_STATE`. HANDSHAKE одноразовый (resume и rekey идут через RELAY), поэтому cap = 1 не даёт спаренному peer флудить мимо RELAY-bucket.
+- HANDSHAKE длиной ≠ `HANDSHAKE_FRAME_LENGTH` (61) → `INVALID_PAYLOAD`; более двух HANDSHAKE на соединение → `BAD_STATE`. Handshake состоит из двух кадров, хеша ключа и ключа, и выполняется один раз (resume и rekey идут через RELAY), поэтому cap = 2 не даёт спаренному peer флудить мимо RELAY-bucket.
 - RELAY списывает токен per-connection bucket; исчерпан → `RATE_LIMITED`.
-- Буфер peer выше `PEER_BUFFER_CAP_BYTES` (8 MiB) → обе стороны закрываются.
+- Буфер peer выше `PEER_BUFFER_HIGH_BYTES` (512 KiB) → чтение отправителя приостанавливается (§Управление потоком).
+- Буфер peer выше `PEER_BUFFER_CAP_BYTES` (8 MiB) → пара завершается (§Управление потоком).
 - Кадр пересылается **байт-в-байт, без re-encode**; сбой отправки → обе стороны закрываются.
 
 В `HALF_OPEN` кадр от оставшегося peer (отправленный до разрыва, дошедший после) отбрасывается молча: комната остаётся пригодной для resume, а дисконнект не превращается в `ROOM_NOT_FOUND` при возврате второй стороны. HANDSHAKE в `HALF_OPEN` при этом списывает токен RELAY-bucket — одиночный отставший фрейм проходит молча, флуд исчерпывает bucket и закрывает соединение `RATE_LIMITED`.
 
+### Управление потоком
+
+Получатель, который читает медленнее отправителя, не рвёт сессию. Когда его буфер превышает `PEER_BUFFER_HIGH_BYTES`, relay вызывает `pause()` на сокете отправителя, и тот видит обычный TCP backpressure. Чтение возобновляется (`resume()`), когда `drain` получателя показывает буфер не выше `PEER_BUFFER_LOW_BYTES`. Кадры не теряются и не переупорядочиваются.
+
+На паузе relay не видит и закрытия со стороны отправителя, поэтому ожидание ограничено с двух сторон:
+
+- получатель отключился → отправитель снимается с паузы сразу, до PEER_DISCONNECTED;
+- получатель ничего не прочитал за `UNSEEN_PEER_STALL_MS` → пара завершается, комната удаляется. Срок отсчитывается заново каждый раз, когда сокет получателя снова принимает данные.
+
+Завершение пары закрывает обе стороны с `1011`. Любое закрытие со стороны relay обрывает сокет без кадра закрытия, если его непрочитанная очередь выше `PEER_BUFFER_LOW_BYTES`: кадр бы не дошёл, а сокет с буфером остался бы вне счёта `UNSEEN_MAX_CONNECTIONS`.
+
 ### Close
 
-Уход одной стороны переводит комнату в `HALF_OPEN`, оставшийся peer получает PEER_DISCONNECTED с фиксированной подсказкой 5 мин (значение подсказки не следует за `UNSEEN_GRACE_MS`); PEER_LEFT позже шлёт сборщик очистки. Уход обеих — комната удаляется сразу, восстановление через серверный токен не поддерживается.
+Уход одной стороны переводит комнату в `HALF_OPEN`, оставшийся peer получает PEER_DISCONNECTED с подсказкой, равной `UNSEEN_GRACE_MS`; PEER_LEFT позже шлёт сборщик очистки. Уход обеих — комната удаляется сразу, восстановление через серверный токен не поддерживается.
 
 ## Очистка и keepalive
 
