@@ -83,6 +83,12 @@ export const generateResumeId = (): string => {
 
 const SAS_BYTE_LENGTH = 5;
 
+const TRANSIENT_REFUSALS: ReadonlySet<string> = new Set([
+  'ROOM_FULL',
+  'OVER_CAPACITY',
+  'RATE_LIMITED',
+]);
+
 declare const __UNSEEN_DEV__: boolean;
 
 declare global {
@@ -185,7 +191,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
   let connectionGen = 0;
   let reconnectTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
   let reconnectAttempt = 0;
-  let reconnectStartMs = 0;
+  let reconnectStartMs: number | undefined;
   let pendingResumeId: string | undefined;
   let rekeyInFlight = false;
   let pendingRekeyPair: { privateKey: CryptoKey; publicKeyRaw: Bytes } | undefined;
@@ -287,12 +293,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
   };
 
   const scheduleReconnect = (): void => {
-    const wasReconnecting =
-      sessionState.value === 'RECONNECTING' || sessionState.value === 'RESUMING';
-    if (!wasReconnecting) {
-      reconnectStartMs = performance.now();
-      reconnectAttempt = 0;
-    }
+    reconnectStartMs ??= performance.now();
     const elapsed = performance.now() - reconnectStartMs;
     const delay = nextReconnectDelayMs(reconnectAttempt, elapsed);
     if (delay === null) {
@@ -351,7 +352,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     internal = { kind: 'active', keys, active };
     sessionState.value = 'ACTIVE';
     reconnectAttempt = 0;
-    reconnectStartMs = 0;
+    reconnectStartMs = undefined;
     clearReconnectTimer();
     fileSender ??= createFileSender({
       sendEnvelope: async (envelope) => {
@@ -1117,6 +1118,10 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     }
     if (frame.code === 'ROOM_ALREADY_EXISTS' && intentTried === 'create') {
       reopenAsJoiner();
+      return;
+    }
+    if (TRANSIENT_REFUSALS.has(frame.code) && internal.kind === 'resuming') {
+      // the relay closes next, and onClose schedules the retry
       return;
     }
     terminate(`server_error_${frame.code.toLowerCase()}`);
