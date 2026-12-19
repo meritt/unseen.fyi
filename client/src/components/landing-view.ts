@@ -1,10 +1,11 @@
 import { base64urlEncode } from '@unseen/shared/crypto/encoding.ts';
-import { html, LitElement, nothing, svg } from 'lit';
+import { html, LitElement, nothing } from 'lit';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 import { UNSEEN_LOGO_VIEW_BOX, UNSEEN_LOGO_VIEWBOX_WIDTH } from '../assets/unseen-logo-meta.ts';
 import { lang, t } from '../i18n/lang.ts';
 import { sweepAllOpaqueDirsForBfcache } from '../storage/opfs-transfers.ts';
+import { icon } from './icons.ts';
 import { versionStamp } from './version-stamp.ts';
 import './language-toggle.ts';
 
@@ -20,49 +21,6 @@ const LOGO_TY_MIN = -32;
 const LOGO_TY_MAX = -6;
 const LOGO_ROT_MIN = -25;
 const LOGO_ROT_MAX = 25;
-
-const arrowIcon = svg`
-  <path
-    d="M4 10h11M11 5.5 15.5 10 11 14.5"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.75"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-`;
-
-const lockIcon = svg`
-  <rect
-    x="4.5"
-    y="9"
-    width="11"
-    height="8"
-    rx="1.5"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.4"
-  />
-  <path
-    d="M7 9V6.5a3 3 0 0 1 6 0V9"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.4"
-    stroke-linecap="round"
-  />
-`;
-
-const clockIcon = svg`
-  <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path
-    d="M10 6.5V10l2.5 1.5"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-`;
 
 export class LandingView extends LitElement {
   #subs?: AbortController;
@@ -143,21 +101,15 @@ export class LandingView extends LitElement {
             @click=${this.#onCreate}
           >
             <span>${t('landing.createButton')}</span>
-            <svg class="landing__create-arrow" viewBox="0 0 20 20" aria-hidden="true">
-              ${arrowIcon}
-            </svg>
+            ${icon('arrow')}
           </button>
           <ul class="landing__signals">
             <li class="landing__signal">
-              <svg class="landing__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-                ${lockIcon}
-              </svg>
+              ${icon('lock')}
               <span>${t('landing.signalEncrypted')}</span>
             </li>
             <li class="landing__signal">
-              <svg class="landing__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-                ${clockIcon}
-              </svg>
+              ${icon('clock')}
               <span>${t('landing.signalOneTime')}</span>
             </li>
           </ul>

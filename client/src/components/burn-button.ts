@@ -1,18 +1,9 @@
-import { html, LitElement, svg } from 'lit';
+import { html, LitElement } from 'lit';
 
 import { lang, t } from '../i18n/lang.ts';
+import { icon } from './icons.ts';
 
 const ARM_TIMEOUT_MS = 3000;
-
-const flameIcon = svg`
-  <path
-    d="M10 2.5c0 2.5 -3 3.5 -3 6.5 0 2.2 1.3 3.4 3 3.4s3 -1.2 3 -3.4c0 -1.6 -1 -2.4 -1.5 -3.4 1.4 .6 3 2.4 3 4.9 0 3.2 -2.4 5.6 -4.5 5.6s-4.5 -2.4 -4.5 -5.6c0 -3.8 4.5 -4.6 4.5 -8Z"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.4"
-    stroke-linejoin="round"
-  />
-`;
 
 export class BurnButton extends LitElement {
   static override properties = {
@@ -80,7 +71,7 @@ export class BurnButton extends LitElement {
         aria-pressed=${this._armed ? 'true' : 'false'}
         @click=${this.#onClick}
       >
-        <svg class="burn-button__icon" viewBox="0 0 20 20" aria-hidden="true">${flameIcon}</svg>
+        ${icon('flame')}
         ${
           this._armed
             ? html`<span>${armedLabel}</span>`

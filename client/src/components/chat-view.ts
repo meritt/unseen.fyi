@@ -1,6 +1,6 @@
 import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
 import { MAX_BODY_BYTES, MAX_FILE_SIZE_BYTES } from '@unseen/shared/limits.ts';
-import { html, LitElement, nothing, svg, type TemplateResult } from 'lit';
+import { html, LitElement, nothing, type TemplateResult } from 'lit';
 
 import { isPrfCapable } from '../domain/capability.ts';
 import { browserClock } from '../domain/clock.ts';
@@ -45,6 +45,7 @@ import {
   runOpfsCapabilityProbe,
 } from '../storage/opfs-transfers.ts';
 import type { FileBubbleState } from './file-bubble.ts';
+import { icon } from './icons.ts';
 import { versionStamp } from './version-stamp.ts';
 import './message-content.ts';
 import './chat-header.ts';
@@ -52,29 +53,6 @@ import './burn-button.ts';
 import './language-toggle.ts';
 import './sas-badge.ts';
 import './file-bubble.ts';
-
-const lockIcon = svg`
-  <rect x="4.5" y="9" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-`;
-
-const clockIcon = svg`
-  <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path d="M10 6.5V10l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
-
-const copyIcon = svg`
-  <rect x="3.5" y="5.5" width="7.5" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <rect x="6" y="3" width="7.5" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>
-`;
-
-const checkIcon = svg`
-  <path d="M4 8.5l3 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
-
-const paperclipIcon = svg`
-  <path d="M14.5 7.5 7.5 14.5a3.5 3.5 0 0 1-4.95-4.95L10 2a2.4 2.4 0 0 1 3.4 3.4L6 12.8a1.3 1.3 0 1 1-1.8-1.8L10.5 4.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
 
 const COPY_CONFIRMED_MS = 1500;
 
@@ -672,9 +650,7 @@ export class ChatView extends LitElement {
             data-tooltip=${t('chat.system.copyLink')}
             @click=${this.#onCopyLink}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              ${this.#copyConfirmed ? checkIcon : copyIcon}
-            </svg>
+            ${icon(this.#copyConfirmed ? 'check' : 'copy')}
           </button></span
         >
       </li>
@@ -746,7 +722,7 @@ export class ChatView extends LitElement {
           data-tooltip=${state.tooltip}
           disabled
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">${paperclipIcon}</svg>
+          ${icon('clip')}
         </button>
       `;
     }
@@ -759,7 +735,7 @@ export class ChatView extends LitElement {
         data-tooltip=${t('chat.fileTransfer.attachAria')}
         @click=${this.#onAttachClick}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">${paperclipIcon}</svg>
+        ${icon('clip')}
       </button>
     `;
   }
@@ -782,16 +758,7 @@ export class ChatView extends LitElement {
           data-tooltip=${t('chat.fileTransfer.removeAttachment')}
           @click=${this.#onRemoveAttached}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M5.5 5.5v6M8 5.5v6M10.5 5.5v6M3 3.5h10M6 3.5V2.5h4V3.5M4.5 3.5l.5 10h6l.5-10"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </svg>
+          ${icon('trash')}
         </button>
       </div>
     `;
@@ -913,16 +880,12 @@ export class ChatView extends LitElement {
         <div class="chat__footer-row">
           <div class="chat__signals">
             <span class="chat__signal">
-              <svg class="chat__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-                ${lockIcon}
-              </svg>
+              ${icon('lock')}
               <span>${t('landing.signalEncrypted')}</span>
             </span>
             <span class="chat__signal-sep" aria-hidden="true">|</span>
             <span class="chat__signal">
-              <svg class="chat__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-                ${clockIcon}
-              </svg>
+              ${icon('clock')}
               <span>${t('landing.signalOneTime')}</span>
             </span>
           </div>

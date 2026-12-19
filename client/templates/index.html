@@ -40,27 +40,15 @@
       <p class="landing__tagline">{{landing.tagline}}</p>
       <button class="landing__create" data-testid="create-room" type="button">
         <span>{{landing.createButton}}</span>
-        <svg class="landing__create-arrow" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.75"
-            stroke-linecap="round" stroke-linejoin="round"></path>
-        </svg>
+        <!--ICON:arrow-->
       </button>
       <ul class="landing__signals">
         <li class="landing__signal">
-          <svg class="landing__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-            <rect x="4.5" y="9" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4">
-            </rect>
-            <path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.4"
-              stroke-linecap="round"></path>
-          </svg>
+          <!--ICON:lock-->
           <span>{{landing.signalEncrypted}}</span>
         </li>
         <li class="landing__signal">
-          <svg class="landing__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
-            <path d="M10 6.5V10l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"
-              stroke-linejoin="round"></path>
-          </svg>
+          <!--ICON:clock-->
           <span>{{landing.signalOneTime}}</span>
         </li>
       </ul>

@@ -34,6 +34,14 @@
   --space-8: 2rem;
   --space-10: 2.5rem;
 
+  --control-xs: 2rem;
+  --control-sm: 2.25rem;
+  --control-md: 2.75rem;
+  --control-lg: 3.25rem;
+
+  --icon-sm: 1rem;
+  --icon-md: 1.125rem;
+
   --font-sans: system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", "Menlo", "Consolas", "DejaVu Sans Mono", monospace;
 

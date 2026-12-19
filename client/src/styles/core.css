@@ -2,6 +2,7 @@
 @import "./reset.css" layer(reset);
 @import "./tokens.css" layer(tokens);
 @import "./base.css" layer(base);
+@import "./components/controls.css" layer(components);
 @import "./components/chat-view.css" layer(components);
 @import "./components/composer.css" layer(components);
 @import "./components/landing-view.css" layer(components);

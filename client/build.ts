@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import type { BunPlugin } from 'bun';
 
+import { iconMarkup } from './src/components/icons.ts';
 import { en } from './src/i18n/en.ts';
 
 const __dirname = import.meta.dirname;
@@ -285,6 +286,7 @@ const renderShell = async (
 ): Promise<void> => {
   const src = await Bun.file(path.join(TEMPLATES_DIR, templateName)).text();
   const expanded = expandPlaceholders(src)
+    .replaceAll(/<!--ICON:(?<name>[\w-]+)-->/gu, (_match, name: string) => iconMarkup(name))
     .replace('<!--STYLES-->', stylesHtml)
     .replace('<!--BUNDLE-->', bundleHtml);
   const html = isProd ? stripTestId(expanded) : expanded;
