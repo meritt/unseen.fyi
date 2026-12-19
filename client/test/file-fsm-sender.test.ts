@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
+import { CHUNK_DATA_MAX_BYTES, FILE_WINDOW_BYTES } from '@unseen/shared/limits.ts';
 import type { PlaintextEnvelope } from '@unseen/shared/wire/envelope.ts';
+import { CHUNK_HEADER_BYTES } from '@unseen/shared/wire/file-frame.ts';
 
 import {
   createFileSender,
@@ -8,6 +10,7 @@ import {
   type FileSenderDeps,
 } from '../src/domain/file-send.ts';
 import {
+  attachmentMap,
   incomingActive,
   resetFileStateOnTerminate,
   transferActive,
@@ -303,7 +306,7 @@ describe('worker start', () => {
       await sender.startTransfer(makeFile(100, 'a.bin'));
       const tid = transferActive.value?.tid ?? '';
       sender.dispatchFromReceiver({ kind: 'file_accept', tid } satisfies FileEnvelopeFromReceiver);
-      workers[0]?.simulateMessage({ kind: 'fatal', err: 'init_failed' });
+      workers[0]?.simulateMessage({ kind: 'fatal' });
       await settle();
 
       await sender.startTransfer(makeFile(100, 'b.bin'));
@@ -465,6 +468,90 @@ describe('dispatchFromReceiver — file_progress', () => {
     sender.dispatchFromReceiver({ kind: 'file_progress', tid, received_bytes: 9999 });
     expect(events).toStrictEqual([]);
     expect(transferActive.value?.phase).toBe('sending');
+  });
+});
+
+describe('receive window', () => {
+  test('no more than one window is sent ahead of what the receiver has written', async () => {
+    const { deps, frames } = makeDeps();
+    const worker = new MockWorker();
+    const sender = createFileSender(deps, () => asWorker(worker));
+    await sender.startTransfer(makeFile(2 * FILE_WINDOW_BYTES, 'a.bin'));
+    const tid = transferActive.value?.tid ?? '';
+    sender.dispatchFromReceiver({ kind: 'file_accept', tid });
+    await Bun.sleep(10);
+    worker.simulateMessage({ kind: 'ready' });
+    const chunks = Math.ceil((2 * FILE_WINDOW_BYTES) / CHUNK_DATA_MAX_BYTES);
+    for (let seq = 0; seq < chunks; seq += 1) {
+      const data = new ArrayBuffer(CHUNK_HEADER_BYTES + CHUNK_DATA_MAX_BYTES);
+      worker.simulateMessage({ kind: 'plaintext_chunk', seq, data });
+    }
+    await Bun.sleep(150);
+    expect(frames).toHaveLength(Math.floor(FILE_WINDOW_BYTES / CHUNK_DATA_MAX_BYTES));
+
+    const written = FILE_WINDOW_BYTES / 4;
+    sender.dispatchFromReceiver({ kind: 'file_progress', tid, received_bytes: written });
+    await Bun.sleep(150);
+    expect(frames).toHaveLength(Math.floor((FILE_WINDOW_BYTES + written) / CHUNK_DATA_MAX_BYTES));
+    sender.cancelActive();
+  });
+});
+
+describe('integrity deadline', () => {
+  const startVerifying = async (): Promise<{
+    sender: ReturnType<typeof createFileSender>;
+    tid: string;
+    envelopes: PlaintextEnvelope[];
+    events: SystemEventKind[];
+    deadlines: AbortController[];
+  }> => {
+    const { deps, envelopes, events } = makeDeps();
+    const worker = new MockWorker();
+    const sender = createFileSender(deps, () => asWorker(worker));
+    await sender.startTransfer(makeFile(100, 'a.bin'));
+    const tid = transferActive.value?.tid ?? '';
+    sender.dispatchFromReceiver({ kind: 'file_accept', tid });
+    await Bun.sleep(10);
+    worker.simulateMessage({ kind: 'ready' });
+    await Bun.sleep(10);
+    worker.simulateMessage({ kind: 'final', sha256_hex: '00'.repeat(32) });
+
+    const deadlines: AbortController[] = [];
+    using _timeout = spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const deadline = new AbortController();
+      deadlines.push(deadline);
+      return deadline.signal;
+    });
+    while (transferActive.value?.phase !== 'verifying') {
+      await Bun.sleep(5);
+    }
+    sender.dispatchFromReceiver({ kind: 'file_progress', tid, received_bytes: 100 });
+    return { sender, tid, envelopes, events, deadlines };
+  };
+
+  test('an unconfirmed file is cancelled and reported as failed', async () => {
+    const { tid, envelopes, events, deadlines } = await startVerifying();
+    deadlines.at(-1)?.abort();
+    expect(transferActive.value).toBeNull();
+    expect(events).toStrictEqual(['file_transfer_failed']);
+    expect(attachmentMap.has(tid)).toBe(false);
+    expect(envelopes.at(-1)).toMatchObject({ kind: 'file_cancel', tid });
+  });
+
+  test('progress from the receiver replaces the deadline', async () => {
+    const { events, deadlines } = await startVerifying();
+    expect(deadlines).toHaveLength(2);
+    deadlines[0]?.abort();
+    expect(transferActive.value?.phase).toBe('verifying');
+    expect(events).toStrictEqual([]);
+  });
+
+  test('a confirmed file is kept when the deadline passes later', async () => {
+    const { sender, tid, events, deadlines } = await startVerifying();
+    sender.dispatchFromReceiver({ kind: 'file_complete_ack', tid });
+    deadlines.at(-1)?.abort();
+    expect(attachmentMap.has(tid)).toBe(true);
+    expect(events).toStrictEqual([]);
   });
 });
 

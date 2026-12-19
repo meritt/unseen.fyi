@@ -4,7 +4,6 @@ import { CHUNK_DATA_MAX_BYTES } from '@unseen/shared/limits.ts';
 type InitMessage = {
   readonly kind: 'init';
   readonly tidHex: string;
-  readonly expectedSize: number;
   readonly opaqueDir: string;
   readonly lockName: string;
 };
@@ -13,170 +12,107 @@ type ChunkMessage = {
   readonly seq: number;
   readonly data: ArrayBuffer;
 };
-type FinalizeMessage = { readonly kind: 'finalize' };
-type AbortMessage = { readonly kind: 'abort' };
-type WorkerIn = InitMessage | ChunkMessage | FinalizeMessage | AbortMessage;
+export type WorkerIn =
+  InitMessage | ChunkMessage | { readonly kind: 'finalize' } | { readonly kind: 'abort' };
 
-type ReadyOut = { readonly kind: 'ready' };
-type WrittenOut = { readonly kind: 'written'; readonly seq: number; readonly bytes: number };
-type ShortWriteOut = {
-  readonly kind: 'short_write';
-  readonly written: number;
-  readonly expected: number;
-};
-type DoneOut = {
-  readonly kind: 'done';
-  readonly sha256_hex: string;
-  readonly bytes_written: number;
-  readonly fileSize: number;
-  readonly handle: FileSystemFileHandle;
-};
-type FatalOut = { readonly kind: 'fatal'; readonly err: string };
-type ClosedOut = { readonly kind: 'closed' };
-export type WorkerOut = ReadyOut | WrittenOut | ShortWriteOut | DoneOut | FatalOut | ClosedOut;
-
-const postPlain = (msg: ReadyOut | WrittenOut | ShortWriteOut | FatalOut | ClosedOut): void => {
-  self.postMessage(msg);
-};
-
-const postDone = (msg: DoneOut): void => {
-  self.postMessage(msg);
-};
-
-const nonEmpty = (value: string, fallback: string): string => (value === '' ? fallback : value);
-
-const initDeferred = Promise.withResolvers<InitMessage>();
-const closedDeferred = Promise.withResolvers<'finalize' | 'abort'>();
-let initialised = false;
-let bytesWritten = 0;
-let sah: FileSystemSyncAccessHandle | undefined;
-let hasher: ReturnType<typeof createSha256Stream> | undefined;
-let fileHandle: FileSystemFileHandle | undefined;
-
-const handleChunk = (msg: ChunkMessage): void => {
-  if (sah === undefined || hasher === undefined) {
-    return;
-  }
-  const expected = msg.data.byteLength;
-  const data = new Uint8Array(msg.data);
-  let written: number;
-  try {
-    written = sah.write(data, { at: msg.seq * CHUNK_DATA_MAX_BYTES });
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    postPlain({ kind: 'fatal', err: nonEmpty(reason, 'sah_write_threw') });
-    closedDeferred.resolve('abort');
-    return;
-  }
-  if (written !== expected) {
-    postPlain({ kind: 'short_write', written, expected });
-    closedDeferred.resolve('abort');
-    return;
-  }
-  hasher.update(data);
-  bytesWritten += written;
-  postPlain({ kind: 'written', seq: msg.seq, bytes: written });
-};
-
-const handleFinalize = (): void => {
-  if (sah === undefined || hasher === undefined || fileHandle === undefined) {
-    closedDeferred.resolve('abort');
-    return;
-  }
-  let fileSize: number;
-  try {
-    fileSize = sah.getSize();
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    postPlain({ kind: 'fatal', err: nonEmpty(reason, 'sah_getSize_threw') });
-    closedDeferred.resolve('abort');
-    return;
-  }
-  let sha256Hex: string;
-  try {
-    sha256Hex = hasher.digest();
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    postPlain({ kind: 'fatal', err: nonEmpty(reason, 'sha256_digest_threw') });
-    closedDeferred.resolve('abort');
-    return;
-  }
-  postDone({
-    kind: 'done',
-    sha256_hex: sha256Hex,
-    bytes_written: bytesWritten,
-    fileSize,
-    handle: fileHandle,
-  });
-  closedDeferred.resolve('finalize');
-};
-
-const runLockCallback = async (init: InitMessage): Promise<void> => {
-  const root = await navigator.storage.getDirectory();
-  const roomDir = await root.getDirectoryHandle(init.opaqueDir, { create: true });
-  const handle = await roomDir.getFileHandle(`${init.tidHex}.bin`, { create: true });
-  fileHandle = handle;
-  const accessHandle = await handle.createSyncAccessHandle();
-  sah = accessHandle;
-  try {
-    accessHandle.truncate(0);
-    hasher = createSha256Stream();
-    postPlain({ kind: 'ready' });
-    await closedDeferred.promise;
-  } finally {
-    try {
-      accessHandle.close();
-    } catch {
-      /* already closed */
+export type WorkerOut =
+  | { readonly kind: 'ready' }
+  | { readonly kind: 'written'; readonly bytes: number }
+  | {
+      readonly kind: 'done';
+      readonly sha256_hex: string;
+      readonly bytes_written: number;
+      readonly fileSize: number;
+      readonly handle: FileSystemFileHandle;
     }
-    sah = undefined;
-  }
+  | { readonly kind: 'fatal' };
+
+const post = (msg: WorkerOut): void => {
+  self.postMessage(msg);
 };
 
-const runPipeline = async (): Promise<void> => {
-  const init = await initDeferred.promise;
-  try {
-    await navigator.locks.request(init.lockName, { mode: 'exclusive' }, async (): Promise<void> => {
-      await runLockCallback(init);
-    });
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    postPlain({ kind: 'fatal', err: nonEmpty(reason, 'lock_or_opfs_failed') });
-  }
-  postPlain({ kind: 'closed' });
-  globalThis.close();
+const started = Promise.withResolvers<InitMessage>();
+const finished = Promise.withResolvers<undefined>();
+const finish = finished.resolve.bind(null, undefined);
+
+const fail = (): void => {
+  post({ kind: 'fatal' });
+  finish();
 };
 
-self.addEventListener('message', (event: MessageEvent<WorkerIn>) => {
-  const msg = event.data;
+type OpenFile = {
+  readonly handle: FileSystemFileHandle;
+  readonly access: FileSystemSyncAccessHandle;
+  readonly hasher: ReturnType<typeof createSha256Stream>;
+};
+
+let file: OpenFile | undefined;
+let bytesWritten = 0;
+
+const writeChunk = ({ access, hasher }: OpenFile, { seq, data }: ChunkMessage): void => {
+  const bytes = new Uint8Array(data);
+  if (access.write(bytes, { at: seq * CHUNK_DATA_MAX_BYTES }) !== bytes.byteLength) {
+    throw new Error('short write');
+  }
+  hasher.update(bytes);
+  bytesWritten += bytes.byteLength;
+  post({ kind: 'written', bytes: bytes.byteLength });
+};
+
+const reportDone = ({ handle, access, hasher }: OpenFile): void => {
+  post({
+    kind: 'done',
+    sha256_hex: hasher.digest(),
+    bytes_written: bytesWritten,
+    fileSize: access.getSize(),
+    handle,
+  });
+};
+
+const receiveFile = async ({ opaqueDir, tidHex }: InitMessage): Promise<void> => {
+  const root = await navigator.storage.getDirectory();
+  const dir = await root.getDirectoryHandle(opaqueDir, { create: true });
+  const handle = await dir.getFileHandle(`${tidHex}.bin`, { create: true });
+  using cleanup = new DisposableStack();
+  const access = cleanup.adopt(await handle.createSyncAccessHandle(), (open) => {
+    file = undefined;
+    open.close();
+  });
+  access.truncate(0);
+  file = { handle, access, hasher: createSha256Stream() };
+  post({ kind: 'ready' });
+  await finished.promise;
+};
+
+self.addEventListener('message', ({ data: msg }: MessageEvent<WorkerIn>) => {
   if (msg.kind === 'init') {
-    if (initialised) {
+    started.resolve(msg);
+    return;
+  }
+  try {
+    if (msg.kind === 'chunk') {
+      if (file !== undefined) {
+        writeChunk(file, msg);
+      }
       return;
     }
-    initialised = true;
-    initDeferred.resolve(msg);
-    return;
+    if (msg.kind === 'finalize' && file !== undefined) {
+      reportDone(file);
+    }
+    finish();
+  } catch {
+    fail();
   }
-  if (msg.kind === 'chunk') {
-    handleChunk(msg);
-    return;
-  }
-  if (msg.kind === 'finalize') {
-    handleFinalize();
-    return;
-  }
-  msg.kind satisfies 'abort';
-  closedDeferred.resolve('abort');
 });
+self.addEventListener('error', fail);
+self.addEventListener('unhandledrejection', fail);
 
-self.addEventListener('error', (event: ErrorEvent) => {
-  postPlain({ kind: 'fatal', err: nonEmpty(event.message, 'unknown') });
-  closedDeferred.resolve('abort');
-});
-
-self.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-  postPlain({ kind: 'fatal', err: nonEmpty(String(event.reason), 'unhandled rejection') });
-  closedDeferred.resolve('abort');
-});
-
-await runPipeline();
+const init = await started.promise;
+try {
+  await navigator.locks.request(init.lockName, { mode: 'exclusive' }, async () => {
+    await receiveFile(init);
+  });
+} catch {
+  fail();
+}
+globalThis.close();

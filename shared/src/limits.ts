@@ -25,3 +25,5 @@ export const MAX_FILE_SIZE_BYTES = 104_857_600;
 export const SESSION_RECEIVE_CAP_BYTES = 500 * 1024 * 1024;
 
 export const CHUNK_DATA_MAX_BYTES = 8692;
+
+export const FILE_WINDOW_BYTES = 1024 * 1024;

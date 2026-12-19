@@ -1,5 +1,9 @@
 import { type Bytes, hexDecode } from '@unseen/shared/crypto/encoding.ts';
-import { MAX_FILE_SIZE_BYTES } from '@unseen/shared/limits.ts';
+import {
+  CHUNK_DATA_MAX_BYTES,
+  FILE_WINDOW_BYTES,
+  MAX_FILE_SIZE_BYTES,
+} from '@unseen/shared/limits.ts';
 import type { PlaintextEnvelope } from '@unseen/shared/wire/envelope.ts';
 import { CHUNK_HEADER_BYTES, TID_BYTES } from '@unseen/shared/wire/file-frame.ts';
 
@@ -11,6 +15,7 @@ import {
   type WorkerFactory,
   workerReady,
 } from '../workers/create-worker.ts';
+import type { WorkerOut } from '../workers/file-send-worker.ts';
 import { browserClock } from './clock.ts';
 import {
   attachmentMap,
@@ -21,7 +26,7 @@ import {
 import { sanitizeFilename } from './unicode-sanitize.ts';
 
 const OFFERED_TIMEOUT_MS = 60_000;
-const VERIFYING_TIMEOUT_MS = 30_000;
+const RECEIVER_TIMEOUT_MS = 120_000;
 const OUTGOING_BUFFER_SOFT_CAP = 192 * 1024;
 const BACKPRESSURE_POLL_MS = 50;
 const INITIAL_CREDIT = 4;
@@ -46,18 +51,6 @@ export type FileSender = {
   readonly onWsClose: () => void;
   readonly shutdown: () => void;
 };
-
-type WorkerOutChunk = {
-  readonly kind: 'plaintext_chunk';
-  readonly seq: number;
-  readonly data: ArrayBuffer;
-};
-type WorkerOutFinal = { readonly kind: 'final'; readonly sha256_hex: string };
-type WorkerOutReady = { readonly kind: 'ready' };
-type WorkerOutFatal = { readonly kind: 'fatal'; readonly err: string };
-type WorkerOutClosed = { readonly kind: 'closed' };
-type WorkerOutMessage =
-  WorkerOutChunk | WorkerOutFinal | WorkerOutReady | WorkerOutFatal | WorkerOutClosed;
 
 type PendingChunk = { readonly seq: number; readonly data: ArrayBuffer };
 
@@ -90,6 +83,8 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
   let workerFinalReceived = false;
   let pendingSha256Hex: string | undefined;
   let senderFileRef: File | undefined;
+  let receiverDeadline: AbortSignal | undefined;
+  let receivedBytes = 0;
   let lastSendNotifyPercent = -1;
 
   const resetLocal = (): void => {
@@ -99,6 +94,8 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
     workerFinalReceived = false;
     pendingSha256Hex = undefined;
     senderFileRef = undefined;
+    receiverDeadline = undefined;
+    receivedBytes = 0;
     lastSendNotifyPercent = -1;
   };
 
@@ -155,6 +152,14 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
     return current?.tid === tid && current.phase === 'sending';
   };
 
+  const isWindowFull = (): boolean => {
+    const current = transferActive.value;
+    return (
+      current?.phase === 'sending' &&
+      current.sentBytes - receivedBytes > FILE_WINDOW_BYTES - CHUNK_DATA_MAX_BYTES
+    );
+  };
+
   const advanceSentBytes = (tid: string, dataLen: number): void => {
     const current = transferActive.value;
     if (current?.tid !== tid || current.phase !== 'sending') {
@@ -197,14 +202,23 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
     }
   };
 
-  const beginVerifyingPhase = (tid: string, name: string, size: number): void => {
-    AbortSignal.timeout(VERIFYING_TIMEOUT_MS).addEventListener(
+  const armReceiverDeadline = (tid: string): void => {
+    const deadline = AbortSignal.timeout(RECEIVER_TIMEOUT_MS);
+    receiverDeadline = deadline;
+    deadline.addEventListener(
       'abort',
       () => {
-        finalizeVerifyingAsSuccess(tid, name, size);
+        if (receiverDeadline === deadline) {
+          sendCancel(tid);
+          finishWithEvent('file_transfer_failed');
+        }
       },
       { once: true },
     );
+  };
+
+  const beginVerifyingPhase = (tid: string, name: string, size: number): void => {
+    armReceiverDeadline(tid);
     transferActive.value = { tid, phase: 'verifying', name, size };
   };
 
@@ -232,7 +246,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
           finishWithEvent('file_transfer_failed', worker);
           return;
         }
-        if (ws.bufferedAmount > OUTGOING_BUFFER_SOFT_CAP) {
+        if (ws.bufferedAmount > OUTGOING_BUFFER_SOFT_CAP || isWindowFull()) {
           await sleep(BACKPRESSURE_POLL_MS);
           continue;
         }
@@ -273,7 +287,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
     pendingSha256Hex = sha256Hex;
   };
 
-  const handleWorkerMessage = (msg: WorkerOutMessage, worker: Worker): void => {
+  const handleWorkerMessage = (msg: WorkerOut, worker: Worker): void => {
     if (activeWorker !== worker) {
       return;
     }
@@ -289,7 +303,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
       handleWorkerFatal(worker);
       return;
     }
-    msg.kind satisfies 'ready' | 'closed';
+    msg.kind satisfies 'ready';
   };
 
   const initialiseWorker = async (
@@ -303,7 +317,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
       finishWithEvent('file_transfer_failed');
       return undefined;
     }
-    worker.addEventListener('message', (event: MessageEvent<WorkerOutMessage>) => {
+    worker.addEventListener('message', (event: MessageEvent<WorkerOut>) => {
       handleWorkerMessage(event.data, worker);
     });
     worker.addEventListener('error', () => {
@@ -353,6 +367,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
       requestWorkerShutdown(worker);
       return;
     }
+    armReceiverDeadline(tid);
     transferActive.value = {
       tid,
       phase: 'sending',
@@ -382,6 +397,10 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
       return;
     }
     if (envelope.kind === 'file_progress') {
+      if (current.phase !== 'offered' && envelope.received_bytes > receivedBytes) {
+        receivedBytes = envelope.received_bytes;
+        armReceiverDeadline(current.tid);
+      }
       return;
     }
     if (envelope.kind === 'file_complete_ack') {

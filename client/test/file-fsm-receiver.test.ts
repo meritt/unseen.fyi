@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 
+import { CHUNK_DATA_MAX_BYTES, FILE_WINDOW_BYTES } from '@unseen/shared/limits.ts';
+import { decodeServerFrame } from '@unseen/shared/wire/codec.ts';
 import type { PlaintextEnvelope } from '@unseen/shared/wire/envelope.ts';
+import { CHUNK_HEADER_BYTES, TID_BYTES } from '@unseen/shared/wire/file-frame.ts';
 
 import { createFileReceiver, type FileReceiverDeps } from '../src/domain/file-receive.ts';
 import {
@@ -16,6 +19,7 @@ import {
 import type { ReceiveState } from '../src/domain/receive.ts';
 import { clearMessages, type SystemEventKind } from '../src/state/message-log.ts';
 import { currentOpaqueDir } from '../src/storage/opfs-transfers.ts';
+import { reserveChunkAndEncrypt } from './_helpers/reserve-encrypt.ts';
 
 class MockWorker extends EventTarget {
   public readonly outbox: Array<{ readonly kind: string; readonly data?: unknown }> = [];
@@ -393,7 +397,7 @@ describe('acceptOffer — worker init failure', () => {
     receiver.dispatchOffer(makeOffer({ tid, name: 'file.bin', size: 1024 }));
     const acceptPromise = receiver.acceptOffer();
     await Bun.sleep(0);
-    worker.simulateMessage({ kind: 'fatal', err: 'lock_or_opfs_failed' });
+    worker.simulateMessage({ kind: 'fatal' });
     await acceptPromise;
     expect(worker.terminated).toBe(true);
     expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
@@ -464,6 +468,57 @@ describe('chunk path — bounds, queue cap, cancel', () => {
     expect(worker.outbox.some((m) => m.kind === 'abort')).toBe(true);
     expect(events).toContain('file_transfer_cancelled');
     expect(incomingActive.value).toBeNull();
+  });
+});
+
+describe('receive window', () => {
+  test('a full window waits for a slow disk, and what is written is reported', async () => {
+    const tid = '1234567890abcdef';
+    const sessionKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
+    const receiveState: ReceiveState = { counterRecv: 0n, role: 'joiner', sessionKey };
+    const sendState = {
+      counterCommitted: 0n,
+      counterReserved: 0n,
+      role: 'initiator' as const,
+      sessionKey,
+    };
+    const { deps, envelopes, events } = makeDeps();
+    const worker = new MockWorker();
+    const receiver = createFileReceiver({ ...deps, getReceiveState: () => receiveState }, () =>
+      asWorker(worker),
+    );
+    receiver.dispatchOffer(makeOffer({ tid, size: 2 * FILE_WINDOW_BYTES }));
+    const accepted = receiver.acceptOffer();
+    await Bun.sleep(0);
+    worker.simulateMessage({ kind: 'ready' });
+    await accepted;
+
+    const windowChunks = Math.floor(FILE_WINDOW_BYTES / CHUNK_DATA_MAX_BYTES);
+    for (let seq = 0; seq < windowChunks; seq += 1) {
+      const plaintext = new Uint8Array(CHUNK_HEADER_BYTES + CHUNK_DATA_MAX_BYTES);
+      plaintext.set(Uint8Array.fromHex(tid));
+      new DataView(plaintext.buffer).setUint32(TID_BYTES, seq, true);
+      const frame = decodeServerFrame(await reserveChunkAndEncrypt(sendState, plaintext));
+      if (frame?.type !== 'RELAY') {
+        throw new Error('not a relay frame');
+      }
+      await receiver.dispatchChunkFrame(frame.nonce, frame.ciphertext, 'strict');
+    }
+    expect(events).toStrictEqual([]);
+    expect(incomingActive.value?.phase).toBe('receiving');
+
+    const stepChunks = Math.ceil(FILE_WINDOW_BYTES / 4 / CHUNK_DATA_MAX_BYTES);
+    for (let i = 0; i < stepChunks; i += 1) {
+      worker.simulateMessage({ kind: 'written', bytes: CHUNK_DATA_MAX_BYTES });
+    }
+    expect(envelopes).toStrictEqual([
+      { kind: 'file_accept', tid },
+      { kind: 'file_progress', tid, received_bytes: stepChunks * CHUNK_DATA_MAX_BYTES },
+    ]);
+    receiver.shutdown();
   });
 });
 
