@@ -1,3 +1,4 @@
+import { CHAT_PATH } from '../routing/router.ts';
 import { sessionState } from '../state/session-state.ts';
 
 const SKIP_STATES = new Set(['FATAL_ENDING', 'TERMINATED']);
@@ -29,4 +30,15 @@ export const revealFrom = (origin: Element, updateDom: () => void): void => {
   style.setProperty('--reveal-reach', `${String(reach)}px`);
   const transition = document.startViewTransition({ update: updateDom, types: ['reveal'] });
   void Promise.allSettled([transition.ready, transition.finished]);
+};
+
+export const installPageTransitionGuard = (): void => {
+  globalThis.addEventListener('pageswap', (event: PageSwapEvent) => {
+    const { viewTransition } = event;
+    if (viewTransition === null || globalThis.location.pathname !== CHAT_PATH) {
+      return;
+    }
+    void Promise.allSettled([viewTransition.ready, viewTransition.finished]);
+    viewTransition.skipTransition();
+  });
 };

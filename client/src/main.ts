@@ -14,6 +14,7 @@ import { t } from './i18n/lang.ts';
 import { installBFCacheGuard } from './lifecycle/bfcache.ts';
 import { installPageHideTracker } from './lifecycle/page-hide.ts';
 import { installTitleFaviconInvariant } from './lifecycle/title-favicon.ts';
+import { installPageTransitionGuard } from './lifecycle/view-transitions.ts';
 import { parseLocation, type Route } from './routing/router.ts';
 import {
   appendFileMessage,
@@ -29,6 +30,7 @@ declare const __UNSEEN_DEV__: boolean;
 installTitleFaviconInvariant();
 installPageHideTracker();
 installBFCacheGuard();
+installPageTransitionGuard();
 
 const VIEW_TAG = {
   landing: 'landing-view',

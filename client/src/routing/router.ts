@@ -1,5 +1,7 @@
 import { base64urlDecode, type Bytes } from '@unseen/shared/crypto/encoding.ts';
 
+export const CHAT_PATH = '/r402';
+
 const HASH_LENGTH = 44;
 const SECRET_LENGTH = 32;
 
@@ -13,7 +15,7 @@ export const parseLocation = (location: Location): Route => {
   if (pathname === '/') {
     return { kind: 'landing' };
   }
-  if (pathname !== '/r402') {
+  if (pathname !== CHAT_PATH) {
     return { kind: 'invalid' };
   }
   if (hash.length !== HASH_LENGTH || !hash.startsWith('#')) {

@@ -5,6 +5,7 @@ import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { UNSEEN_LOGO_VIEW_BOX } from '../assets/unseen-logo-meta.ts';
 import { UNSEEN_LOGO } from '../assets/unseen-svg-source.ts';
 import { lang, t } from '../i18n/lang.ts';
+import { CHAT_PATH } from '../routing/router.ts';
 import { sweepAllOpaqueDirsForBfcache } from '../storage/opfs-transfers.ts';
 import { loadThreads } from '../threads/load.ts';
 import { icon } from './icons.ts';
@@ -38,7 +39,7 @@ export class LandingView extends LitElement {
   readonly #onCreate = (): void => {
     const secret = new Uint8Array(SECRET_LENGTH);
     crypto.getRandomValues(secret);
-    const url = `/r402#${base64urlEncode(secret)}`;
+    const url = `${CHAT_PATH}#${base64urlEncode(secret)}`;
     globalThis.location.assign(url);
   };
 
