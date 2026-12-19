@@ -9,6 +9,7 @@ import {
   encodePeerJoined,
   HANDSHAKE_FRAME_LENGTH,
 } from '@unseen/shared/wire/codec.ts';
+import type { ErrorCode } from '@unseen/shared/wire/error-codes.ts';
 import { MSG_HANDSHAKE, MSG_HELLO, MSG_RELAY } from '@unseen/shared/wire/msg-types.ts';
 import type { ServerWebSocket } from 'bun';
 
@@ -16,7 +17,7 @@ import type { Config } from '../config.ts';
 import type { MetricsCounters } from '../metrics/counters.ts';
 import type { IpLimiter } from '../ratelimit/ip-limiter.ts';
 import { consumeRelayToken, createRelayBucket } from '../ratelimit/relay-bucket.ts';
-import { addPeer, getPeer, type RoomRegistry } from '../room/registry.ts';
+import { addPeer, getPeer, type Room, type RoomRegistry } from '../room/registry.ts';
 import { safeSend, sendErrorAndClose } from '../room/send.ts';
 import type { ConnectionData } from '../types.ts';
 
@@ -55,29 +56,14 @@ const clearHelloTimer = (ws: ServerWebSocket<ConnectionData>): void => {
   }
 };
 
-const cloneToArrayBuffer = (
-  source: ArrayBufferLike,
-  offset: number,
-  length: number,
-): ArrayBuffer => {
-  const fresh = new ArrayBuffer(length);
-  new Uint8Array(fresh).set(new Uint8Array(source, offset, length));
-  return fresh;
-};
+const roomOf = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): Room | undefined =>
+  ws.data.roomId === undefined ? undefined : deps.registry.get(ws.data.roomId);
 
-const toArrayBuffer = (data: string | Buffer | Uint8Array): ArrayBuffer | undefined => {
-  if (typeof data === 'string') {
-    return undefined;
-  }
-  if (data instanceof ArrayBuffer) {
-    return data;
-  }
-  return cloneToArrayBuffer(data.buffer, data.byteOffset, data.byteLength);
-};
+const toArrayBuffer = (data: string | Buffer | Uint8Array): ArrayBuffer | undefined =>
+  data instanceof ArrayBuffer ? data : undefined;
 
 const handleCreate = (
   ws: ServerWebSocket<ConnectionData>,
-  frame: Extract<ClientFrame, { type: 'HELLO' }>,
   roomIdHex: string,
   deps: HandlerDeps,
 ): void => {
@@ -167,10 +153,46 @@ const handleHello = (
   }
   const roomIdHex = hexEncode(frame.roomId);
   if (frame.intent === 'create') {
-    handleCreate(ws, frame, roomIdHex, deps);
+    handleCreate(ws, roomIdHex, deps);
     return;
   }
   handleJoinOrResume(ws, frame, roomIdHex, deps);
+};
+
+const refusalFor = (
+  ws: ServerWebSocket<ConnectionData>,
+  buf: ArrayBuffer,
+  type: number,
+  deps: HandlerDeps,
+): ErrorCode | undefined => {
+  if (ws.data.state !== 'PAIRED') {
+    return 'BAD_STATE';
+  }
+  if (buf.byteLength > MAX_WIRE_BYTES) {
+    return 'MESSAGE_TOO_LARGE';
+  }
+  if (type === MSG_HANDSHAKE && buf.byteLength !== HANDSHAKE_FRAME_LENGTH) {
+    return 'INVALID_PAYLOAD';
+  }
+  if (type === MSG_RELAY && !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)) {
+    return 'RATE_LIMITED';
+  }
+  return undefined;
+};
+
+const handleUnpaired = (
+  ws: ServerWebSocket<ConnectionData>,
+  room: Room,
+  type: number,
+  deps: HandlerDeps,
+): void => {
+  if (room.state !== 'HALF_OPEN') {
+    sendErrorAndClose(ws, 'INTERNAL');
+    return;
+  }
+  if (type === MSG_HANDSHAKE && !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)) {
+    sendErrorAndClose(ws, 'RATE_LIMITED');
+  }
 };
 
 const handleForward = (
@@ -179,40 +201,19 @@ const handleForward = (
   type: number,
   deps: HandlerDeps,
 ): void => {
-  if (ws.data.state !== 'PAIRED') {
-    sendErrorAndClose(ws, 'BAD_STATE');
+  const refusal = refusalFor(ws, buf, type, deps);
+  if (refusal !== undefined) {
+    sendErrorAndClose(ws, refusal);
     return;
   }
-  if (buf.byteLength > MAX_WIRE_BYTES) {
-    sendErrorAndClose(ws, 'MESSAGE_TOO_LARGE');
-    return;
-  }
-  if (type === MSG_HANDSHAKE && buf.byteLength !== HANDSHAKE_FRAME_LENGTH) {
-    sendErrorAndClose(ws, 'INVALID_PAYLOAD');
-    return;
-  }
-  if (type === MSG_RELAY && !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)) {
-    sendErrorAndClose(ws, 'RATE_LIMITED');
-    return;
-  }
-  const { roomId } = ws.data;
-  const room = roomId === undefined ? undefined : deps.registry.get(roomId);
+  const room = roomOf(ws, deps);
   if (room === undefined) {
     sendErrorAndClose(ws, 'ROOM_NOT_FOUND');
     return;
   }
   const peer = getPeer(room, ws);
   if (peer === undefined) {
-    if (room.state === 'HALF_OPEN') {
-      if (
-        type === MSG_HANDSHAKE &&
-        !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)
-      ) {
-        sendErrorAndClose(ws, 'RATE_LIMITED');
-      }
-      return;
-    }
-    sendErrorAndClose(ws, 'INTERNAL');
+    handleUnpaired(ws, room, type, deps);
     return;
   }
   if (type === MSG_HANDSHAKE) {
@@ -268,16 +269,8 @@ const handleMessage = (
 
 const handleClose = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): void => {
   clearHelloTimer(ws);
-  const { roomId } = ws.data;
-  if (roomId === undefined) {
-    return;
-  }
-  const room = deps.registry.get(roomId);
-  if (room === undefined) {
-    return;
-  }
-  const result = deps.registry.remove(room, ws);
-  if (result === 'closed') {
+  const room = roomOf(ws, deps);
+  if (room === undefined || deps.registry.remove(room, ws) === 'closed') {
     return;
   }
   const remaining = room.initiator ?? room.joiner;
@@ -298,6 +291,7 @@ export const createHandlers = (deps: HandlerDeps): Handlers => {
   let openConnections = 0;
   return {
     open: (ws): void => {
+      ws.binaryType = 'arraybuffer';
       if (!deps.ipLimiter.check(ws.data.ip, 'connect')) {
         deps.counters.incRateLimitReject('connect');
         sendErrorAndClose(ws, 'RATE_LIMITED');
