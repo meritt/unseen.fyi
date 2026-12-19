@@ -28,7 +28,7 @@ describe('V1 — HKDF derivation from secret', () => {
     const secret = hexDecode(V1_HKDF.secretHex);
     const keys = await deriveRoomKeys(secret);
     expect(hexEncode(keys.roomIdBytes)).toBe(V1_HKDF.roomIdHex);
-    expect(keys.sasAnchor.length).toBe(32);
+    expect(keys.sasAnchor).toHaveLength(32);
     expect(hexEncode(keys.sasAnchor)).toBe(V1_HKDF.sasAnchorHex);
 
     const handshakeKeyRaw = await hkdf({
@@ -41,7 +41,7 @@ describe('V1 — HKDF derivation from secret', () => {
 
   test('storageKey and lockKey are opaque, distinct, and deterministic', async () => {
     const secret = hexDecode(V1_HKDF.secretHex);
-    const opaqueRe = /^[A-Za-z0-9_-]{11}$/;
+    const opaqueRe = /^[A-Za-z0-9_-]{11}$/u;
 
     const keys = await deriveRoomKeys(secret);
     expect(keys.storageKey).toMatch(opaqueRe);
@@ -79,8 +79,8 @@ describe('V3 — handshake guards', () => {
   const alicePub = hexDecode(V2_X25519.alicePubHex);
   const bobPub = hexDecode(V2_X25519.bobPubHex);
 
-  test('rejects an all-zero shared secret (small-order point guard)', () => {
-    expect(
+  test('rejects an all-zero shared secret (small-order point guard)', async () => {
+    await expect(
       deriveSessionMaterial({
         sharedSecret: new Uint8Array(32),
         myPubKeyRaw: alicePub,
@@ -91,8 +91,8 @@ describe('V3 — handshake guards', () => {
     ).rejects.toThrow(/all zero/u);
   });
 
-  test('reflection guard: rejects peer pubkey equal to own pubkey', () => {
-    expect(
+  test('reflection guard: rejects peer pubkey equal to own pubkey', async () => {
+    await expect(
       deriveSessionMaterial({
         sharedSecret: hexDecode(V2_X25519.sharedSecretHex),
         myPubKeyRaw: alicePub,
@@ -108,8 +108,8 @@ describe('V2 — X25519 ECDH (RFC 7748 §6.1)', () => {
   test('deriving a shared secret from RFC vectors', () => {
     const alicePub = hexDecode(V2_X25519.alicePubHex);
     const bobPub = hexDecode(V2_X25519.bobPubHex);
-    expect(alicePub.length).toBe(32);
-    expect(bobPub.length).toBe(32);
+    expect(alicePub).toHaveLength(32);
+    expect(bobPub).toHaveLength(32);
     expect(bytesEqual(alicePub, bobPub)).toBe(false);
     expect(V2_X25519.sharedSecretHex).toBe(
       '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742',
@@ -160,7 +160,7 @@ describe('V4 — SAS bytes derivation', () => {
       length: V4_SAS.length,
     });
     expect(hexEncode(sasBytes)).toBe(V4_SAS.sasBytesHex);
-    expect([...sasBytes]).toEqual([...V4_SAS.sasEmojiIndices]);
+    expect([...sasBytes]).toStrictEqual([...V4_SAS.sasEmojiIndices]);
   });
 });
 
@@ -222,7 +222,7 @@ describe('V7 — AES-GCM handshake encrypt', () => {
       aad: AAD_HANDSHAKE,
       plaintext: hexDecode(V7_HANDSHAKE_ENCRYPT.plaintextHex),
     });
-    expect(ciphertext.length).toBe(V7_HANDSHAKE_ENCRYPT.ciphertextLengthBytes);
+    expect(ciphertext).toHaveLength(V7_HANDSHAKE_ENCRYPT.ciphertextLengthBytes);
     expect(hexEncode(ciphertext)).toBe(V7_HANDSHAKE_ENCRYPT.ciphertextHex);
   });
 });
@@ -270,11 +270,11 @@ describe('AES-KW round-trip', () => {
     const wrapKey = await importAesKwKey(wrapKeyRaw);
 
     const wrapped = await wrapSessionKey(sessionKey, wrapKey);
-    expect(wrapped.length).toBe(40);
+    expect(wrapped).toHaveLength(40);
 
     const unwrapped = await unwrapSessionKey(wrapped, wrapKey, true);
     const reExported = new Uint8Array(await crypto.subtle.exportKey('raw', unwrapped));
-    expect(reExported).toEqual(sessionKeyRaw);
+    expect(reExported).toStrictEqual(sessionKeyRaw);
   });
 
   test('extractable=false yields a usable but non-exportable key (hardened resume)', async () => {
@@ -306,6 +306,6 @@ describe('AES-KW round-trip', () => {
     const roundTrip = new Uint8Array(
       await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, hardened, ciphertext),
     );
-    expect(roundTrip).toEqual(plaintext);
+    expect(roundTrip).toStrictEqual(plaintext);
   });
 });

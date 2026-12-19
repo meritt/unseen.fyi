@@ -74,9 +74,9 @@ const parseStored = (raw: string): StoredSession | undefined => {
     s: record.s,
     n: record.n,
     cid: record.cid,
-    ...(sas === undefined ? {} : { sas }),
-    ...(modePhase === undefined ? {} : { mode_phase: modePhase }),
-    ...(rekeyInProgress === undefined ? {} : { rekey_in_progress: rekeyInProgress }),
+    ...(sas !== undefined && { sas }),
+    ...(modePhase !== undefined && { mode_phase: modePhase }),
+    ...(rekeyInProgress !== undefined && { rekey_in_progress: rekeyInProgress }),
   };
 };
 

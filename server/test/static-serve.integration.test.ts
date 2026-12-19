@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import type { Config } from '../src/config.ts';
 import { DEFAULT_IP_LIMITS } from '../src/ratelimit/ip-limiter.ts';
-import { startServer, type StartedServer } from '../src/server.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
 import { SECURITY_HEADERS } from '../src/static/headers.ts';
 import { testConfig } from './_helpers/harness.ts';
 

@@ -45,14 +45,18 @@ const readStoredLang = (): Lang | undefined => {
     if (raw === 'en' || raw === 'ru') {
       return raw;
     }
-  } catch {}
+  } catch {
+    /* storage blocked */
+  }
   return undefined;
 };
 
 const writeStoredLang = (value: Lang): void => {
   try {
     globalThis.localStorage.setItem(LANG_STORAGE_KEY, value);
-  } catch {}
+  } catch {
+    /* storage blocked */
+  }
 };
 
 export const lang = new Signal<Lang>(readStoredLang() ?? detectInitialLang());
@@ -61,7 +65,7 @@ lang.subscribe(() => {
   writeStoredLang(lang.value);
 });
 
-const isRecord = (value: unknown): value is { readonly [k: string]: unknown } =>
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object';
 
 const readField = (host: unknown, name: string): unknown => {
@@ -90,5 +94,3 @@ export const t = (key: string, vars: Readonly<Record<string, string | number>> =
   }
   return value.replaceAll(/\{(?<name>\w+)\}/gu, (_, name: string) => String(vars[name] ?? ''));
 };
-
-export type { Dict };

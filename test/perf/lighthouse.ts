@@ -5,7 +5,7 @@ import { launch as launchChrome } from 'chrome-launcher';
 import lighthouse from 'lighthouse';
 import type * as LH from 'lighthouse/types.js';
 
-const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const REPORT_PATH = path.join(REPO_ROOT, 'perf-report.html');
 const SERVER_PORT = 4173;
 const SERVER_HOST = '127.0.0.1';
@@ -41,14 +41,18 @@ const startServer = async (): Promise<() => Promise<void>> => {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`http://${SERVER_HOST}:${String(SERVER_PORT)}/healthz`);
+      const res = await fetch(`http://${SERVER_HOST}:${String(SERVER_PORT)}/healthz`, {
+        signal: AbortSignal.timeout(1000),
+      });
       if (res.ok) {
         return async (): Promise<void> => {
           proc.kill();
           await proc.exited;
         };
       }
-    } catch {}
+    } catch {
+      /* server not listening yet */
+    }
     await Bun.sleep(100);
   }
   proc.kill();

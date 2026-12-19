@@ -1,4 +1,4 @@
-type Dict = {
+export type Dict = {
   readonly landing: {
     readonly title: string;
     readonly tagline: string;
@@ -173,5 +173,3 @@ export const en: Dict = {
     duplicateTab: 'This session is already open in another tab.',
   },
 };
-
-export type { Dict };

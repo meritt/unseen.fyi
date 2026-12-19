@@ -57,11 +57,7 @@ type WorkerOutReady = { readonly kind: 'ready' };
 type WorkerOutFatal = { readonly kind: 'fatal'; readonly err: string };
 type WorkerOutClosed = { readonly kind: 'closed' };
 type WorkerOutMessage =
-  | WorkerOutChunk
-  | WorkerOutFinal
-  | WorkerOutReady
-  | WorkerOutFatal
-  | WorkerOutClosed;
+  WorkerOutChunk | WorkerOutFinal | WorkerOutReady | WorkerOutFatal | WorkerOutClosed;
 
 type PendingChunk = { readonly seq: number; readonly data: ArrayBuffer };
 
@@ -231,7 +227,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
     try {
       while (isStillSendingFor(tid)) {
         const ws = deps.getWs();
-        if (ws === undefined || ws.readyState !== WebSocket.OPEN) {
+        if (ws?.readyState !== WebSocket.OPEN) {
           sendCancel(tid);
           finishWithEvent('file_transfer_failed', worker);
           return;
@@ -372,7 +368,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
 
   const dispatchFromReceiver = (envelope: FileEnvelopeFromReceiver): void => {
     const current = transferActive.value;
-    if (current === null || envelope.tid !== current.tid) {
+    if (envelope.tid !== current?.tid) {
       return;
     }
     if (envelope.kind === 'file_accept') {
@@ -471,7 +467,7 @@ export const createFileSender = (deps: FileSenderDeps, factory?: WorkerFactory):
       return;
     }
     const ws = deps.getWs();
-    if (ws !== undefined && ws.readyState === WebSocket.OPEN) {
+    if (ws?.readyState === WebSocket.OPEN) {
       try {
         sendCancel(current.tid);
       } catch {

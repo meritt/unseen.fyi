@@ -1,4 +1,4 @@
-import { type Bytes, base64urlDecode } from '@unseen/shared/crypto/encoding.ts';
+import { base64urlDecode, type Bytes } from '@unseen/shared/crypto/encoding.ts';
 
 const HASH_LENGTH = 44;
 const SECRET_LENGTH = 32;

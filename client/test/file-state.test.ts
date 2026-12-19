@@ -54,14 +54,14 @@ const installOpfsShim = (): {
   };
 };
 
-beforeEach(() => {
-  resetFileStateOnTerminate();
+beforeEach(async () => {
+  await resetFileStateOnTerminate();
   fileTransferSupported.value = true;
   fileTransferReady.value = false;
 });
 
-afterEach(() => {
-  resetFileStateOnTerminate();
+afterEach(async () => {
+  await resetFileStateOnTerminate();
   fileTransferSupported.value = true;
   fileTransferReady.value = false;
 });
@@ -79,7 +79,7 @@ describe('file-state initial values', () => {
 });
 
 describe('resetFileStateOnTerminate — Signal state', () => {
-  test('clears sender/receiver Signals to defaults', () => {
+  test('clears sender/receiver Signals to defaults', async () => {
     transferActive.value = {
       tid: '0123456789abcdef',
       phase: 'sending',
@@ -103,7 +103,7 @@ describe('resetFileStateOnTerminate — Signal state', () => {
     };
     sessionReceivedBytes.value = 1_000_000;
 
-    resetFileStateOnTerminate();
+    await resetFileStateOnTerminate();
 
     expect(transferActive.value).toBeNull();
     expect(incomingActive.value).toBeNull();
@@ -112,7 +112,7 @@ describe('resetFileStateOnTerminate — Signal state', () => {
 });
 
 describe('resetFileStateOnTerminate — collections', () => {
-  test('empties attachment map and blob registry', () => {
+  test('empties attachment map and blob registry', async () => {
     const stubHandle = {} as unknown as FileSystemFileHandle;
     attachmentMap.set('tid-1', {
       source: 'opfs',
@@ -129,7 +129,7 @@ describe('resetFileStateOnTerminate — collections', () => {
     blobUrlRegistry.add('blob:fake-1');
     blobUrlRegistry.add('blob:fake-2');
 
-    resetFileStateOnTerminate();
+    await resetFileStateOnTerminate();
 
     expect(attachmentMap.size).toBe(0);
     expect(blobUrlRegistry.size).toBe(0);
@@ -137,11 +137,11 @@ describe('resetFileStateOnTerminate — collections', () => {
 });
 
 describe('resetFileStateOnTerminate — capability gates untouched', () => {
-  test('does not mutate fileTransferSupported or fileTransferReady', () => {
+  test('does not mutate fileTransferSupported or fileTransferReady', async () => {
     fileTransferSupported.value = false;
     fileTransferReady.value = true;
 
-    resetFileStateOnTerminate();
+    await resetFileStateOnTerminate();
 
     expect(fileTransferSupported.value).toBe(false);
     expect(fileTransferReady.value).toBe(true);
@@ -149,7 +149,7 @@ describe('resetFileStateOnTerminate — capability gates untouched', () => {
 });
 
 describe('resetFileStateOnTerminate — browser resource teardown', () => {
-  test('revokes every registered blob URL', () => {
+  test('revokes every registered blob URL', async () => {
     const revoked: string[] = [];
     const originalRevoke = URL.revokeObjectURL;
     URL.revokeObjectURL = (url: string): void => {
@@ -160,11 +160,11 @@ describe('resetFileStateOnTerminate — browser resource teardown', () => {
       blobUrlRegistry.add('blob:fake-1');
       blobUrlRegistry.add('blob:fake-2');
 
-      resetFileStateOnTerminate();
+      await resetFileStateOnTerminate();
 
       expect(revoked).toContain('blob:fake-1');
       expect(revoked).toContain('blob:fake-2');
-      expect(revoked.length).toBe(2);
+      expect(revoked).toHaveLength(2);
     } finally {
       URL.revokeObjectURL = originalRevoke;
     }
@@ -180,8 +180,8 @@ describe('resetFileStateOnTerminate — OPFS purge', () => {
       void resetFileStateOnTerminate();
       await opfsPurgeDone();
 
-      expect(shim.locks).toEqual([{ name: OPFS_LOCK_NAME, mode: 'exclusive' }]);
-      expect(shim.removed).toEqual([{ name: 'AbCdEfGhIjK', options: { recursive: true } }]);
+      expect(shim.locks).toStrictEqual([{ name: OPFS_LOCK_NAME, mode: 'exclusive' }]);
+      expect(shim.removed).toStrictEqual([{ name: 'AbCdEfGhIjK', options: { recursive: true } }]);
       expect(currentOpaqueDir.value).toBeUndefined();
     } finally {
       shim.restore();
@@ -195,8 +195,8 @@ describe('resetFileStateOnTerminate — OPFS purge', () => {
 
       await resetFileStateOnTerminate();
 
-      expect(shim.locks).toEqual([]);
-      expect(shim.removed).toEqual([]);
+      expect(shim.locks).toStrictEqual([]);
+      expect(shim.removed).toStrictEqual([]);
     } finally {
       shim.restore();
     }

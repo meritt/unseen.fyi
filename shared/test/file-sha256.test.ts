@@ -61,7 +61,7 @@ describe('sha256 streaming wrapper — NIST KAT', () => {
     const chunkSize = 100_000;
     const stream = createSha256Stream();
     const chunk = new Uint8Array(chunkSize).fill(0x61);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 10; i += 1) {
       stream.update(chunk);
     }
     expect(stream.digest()).toBe(MILLION_A_DIGEST);

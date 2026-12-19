@@ -1,4 +1,4 @@
-import { mkdtempSync, openSync, closeSync, truncateSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 

@@ -1,6 +1,6 @@
 import { html, LitElement } from 'lit';
 
-import { lang, type Lang, t } from '../i18n/lang.ts';
+import { type Lang, lang, t } from '../i18n/lang.ts';
 
 export class LanguageToggle extends LitElement {
   #subs?: AbortController;

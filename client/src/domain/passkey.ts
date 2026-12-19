@@ -1,6 +1,6 @@
 import { unwrapSessionKey } from '@unseen/shared/crypto/aeskw.ts';
 import { deriveWrapKey } from '@unseen/shared/crypto/derive-room-keys.ts';
-import { type Bytes, base64urlDecode, base64urlEncode } from '@unseen/shared/crypto/encoding.ts';
+import { base64urlDecode, base64urlEncode, type Bytes } from '@unseen/shared/crypto/encoding.ts';
 
 const USER_HANDLE_BYTES = 16;
 const CHALLENGE_BYTES = 32;
@@ -78,8 +78,8 @@ export const registerSessionPasskey = async (args: {
       },
     });
     cred = raw instanceof PublicKeyCredential ? raw : null;
-  } catch (err) {
-    if (isUserCancelError(err)) {
+  } catch (cause) {
+    if (isUserCancelError(cause)) {
       return { status: 'cancelled' };
     }
     return { status: 'failed', reason: 'passkey_register_failed' };
@@ -128,9 +128,9 @@ export const resumeSessionKey = async (args: {
       },
     });
     assertion = raw instanceof PublicKeyCredential ? raw : null;
-  } catch (err) {
-    globalThis.console.error('[unseen] credentials.get() rejected:', err);
-    throw new Error('passkey_resume_get_rejected', { cause: err });
+  } catch (cause) {
+    globalThis.console.error('[unseen] credentials.get() rejected:', cause);
+    throw new Error('passkey_resume_get_rejected', { cause });
   }
   if (assertion === null) {
     globalThis.console.error('[unseen] credentials.get() returned non-PublicKeyCredential');
@@ -139,18 +139,18 @@ export const resumeSessionKey = async (args: {
   let prfOutput: Bytes;
   try {
     prfOutput = expectPrfOutput(assertion);
-  } catch (err) {
-    globalThis.console.error('[unseen] PRF results missing on assertion:', err);
-    throw new Error('passkey_resume_prf_missing', { cause: err });
+  } catch (cause) {
+    globalThis.console.error('[unseen] PRF results missing on assertion:', cause);
+    throw new Error('passkey_resume_prf_missing', { cause });
   }
   const wrapKey = await deriveWrapKey({ prfOutput, roomIdBytes: args.roomIdBytes });
   const wrapped = base64urlDecode(args.wrappedSessionKeyBase64Url);
   try {
     const sessionKey = await unwrapSessionKey(wrapped, wrapKey, args.extractable);
     return { sessionKey, wrapKey };
-  } catch (err) {
-    globalThis.console.error('[unseen] AES-KW unwrap failed (wrap_key mismatch):', err);
-    throw new Error('passkey_resume_unwrap_failed', { cause: err });
+  } catch (cause) {
+    globalThis.console.error('[unseen] AES-KW unwrap failed (wrap_key mismatch):', cause);
+    throw new Error('passkey_resume_unwrap_failed', { cause });
   }
 };
 

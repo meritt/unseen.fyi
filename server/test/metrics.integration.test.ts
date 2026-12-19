@@ -91,7 +91,7 @@ describe('startMetricsServer', () => {
       expect(memory).toBeDefined();
       expect(Number(memory)).toBeGreaterThan(0);
     } finally {
-      server.stop(true);
+      await server.stop(true);
     }
   });
 
@@ -115,7 +115,7 @@ describe('startMetricsServer', () => {
       expect(res.headers.get('cache-control')).toBe('no-store');
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     } finally {
-      server.stop(true);
+      await server.stop(true);
     }
   });
 
@@ -138,11 +138,11 @@ describe('startMetricsServer', () => {
       });
       expect(res.status).toBe(401);
     } finally {
-      server.stop(true);
+      await server.stop(true);
     }
   });
 
-  test('binds to 127.0.0.1 by default (not externally reachable)', () => {
+  test('binds to 127.0.0.1 by default (not externally reachable)', async () => {
     const counters = createMetricsCounters();
     const registry = createRoomRegistry();
     const config = testConfig({
@@ -154,7 +154,7 @@ describe('startMetricsServer', () => {
     try {
       expect(server?.hostname).toBe('127.0.0.1');
     } finally {
-      server?.stop(true);
+      await server?.stop(true);
     }
   });
 
@@ -176,7 +176,7 @@ describe('startMetricsServer', () => {
       const res = await fetch(url, { headers: { authorization: auth } });
       expect(res.status).toBe(404);
     } finally {
-      server.stop(true);
+      await server.stop(true);
     }
   });
 });

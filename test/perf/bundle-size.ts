@@ -2,8 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 
-const __dirname = path.dirname(new URL(import.meta.url).pathname);
-const ASSETS_DIR = path.resolve(__dirname, '..', '..', 'client', 'dist', 'assets');
+const ASSETS_DIR = path.resolve(import.meta.dirname, '../../client/dist/assets');
 
 const JS_GZIP_BUDGET = 96 * 1024;
 const CSS_GZIP_BUDGET = 10 * 1024;

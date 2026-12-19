@@ -1,5 +1,5 @@
 import { createWorker, workerReady } from '../workers/create-worker.ts';
-import { parseMarkdownString, type MarkdownAst } from './markdown-impl.ts';
+import { type MarkdownAst, parseMarkdownString } from './markdown-impl.ts';
 import type { WorkerReady, WorkerRequest, WorkerResponse } from './markdown-worker.ts';
 
 const PARSE_TIMEOUT_MS = 200;

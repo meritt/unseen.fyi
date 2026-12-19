@@ -9,7 +9,7 @@ import { CHUNK_HEADER_BYTES, TID_BYTES } from '@unseen/shared/wire/file-frame.ts
 
 import { onPageHide } from '../lifecycle/page-hide.ts';
 import { appendFileMessage, type SystemEventKind } from '../state/message-log.ts';
-import { OPFS_LOCK_NAME, currentOpaqueDir } from '../storage/opfs-transfers.ts';
+import { currentOpaqueDir, OPFS_LOCK_NAME } from '../storage/opfs-transfers.ts';
 import {
   createWorker,
   shutdownWorker,
@@ -22,10 +22,10 @@ import {
   fileTransferReady,
   fileTransferSupported,
   incomingActive,
+  type IncomingState,
   notifyAttachmentChanged,
   sessionReceivedBytes,
   transferActive,
-  type IncomingState,
 } from './file-state.ts';
 import { type CounterMode, decryptChunkFrame, type ReceiveState } from './receive.ts';
 import { sanitizeFilename } from './unicode-sanitize.ts';
@@ -453,7 +453,7 @@ export const createFileReceiver = (
     receiveStallTimer = globalThis.setTimeout(() => {
       receiveStallTimer = undefined;
       const current = getReceivingState();
-      if (current === null || current.tid !== state.tid || current.nextExpectedSeq !== 0) {
+      if (current?.tid !== state.tid || current.nextExpectedSeq !== 0) {
         return;
       }
       integrityFailureAbort(current);
@@ -546,7 +546,7 @@ export const createFileReceiver = (
     }
 
     const active = getReceivingState();
-    if (active === null || parsed.tidHex !== active.tid) {
+    if (parsed.tidHex !== active?.tid) {
       return;
     }
 

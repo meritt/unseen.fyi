@@ -45,8 +45,11 @@ const scheduleRebuild = (): void => {
   }, 50);
 };
 
-watch(SRC_DIR, { recursive: true }, scheduleRebuild);
-watch(TEMPLATES_DIR, { recursive: true }, scheduleRebuild);
+for (const dir of [SRC_DIR, TEMPLATES_DIR]) {
+  watch(dir, { recursive: true }, scheduleRebuild).on('error', (cause) => {
+    console.error('dev: watch failed', cause);
+  });
+}
 
 Bun.serve({
   port: PORT,

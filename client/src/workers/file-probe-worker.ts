@@ -1,7 +1,6 @@
 export type ProbeRequest = { readonly kind: 'probe' };
 export type ProbeResponse =
-  | { readonly kind: 'ok' }
-  | { readonly kind: 'fail'; readonly step: string };
+  { readonly kind: 'ok' } | { readonly kind: 'fail'; readonly step: string };
 
 const PROBE_DIR = 'Pq3rT9vXm2K';
 const PROBE_FILE = 'tZ8z';

@@ -6,7 +6,7 @@ import type { Config } from '../src/config.ts';
 import { DEFAULT_IP_LIMITS } from '../src/ratelimit/ip-limiter.ts';
 import { sweepRooms } from '../src/room/cleanup.ts';
 import { createRoomRegistry } from '../src/room/registry.ts';
-import { startServer, type StartedServer } from '../src/server.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
 import { openWs, testConfig, waitFor } from './_helpers/harness.ts';
 
 const HELLO_TIMEOUT_BYTE = 0x0b;
@@ -25,7 +25,7 @@ const launch = (config: Config): StartedServer => {
 
 const makeRoomId = (seed: number): Uint8Array<ArrayBuffer> => {
   const id = new Uint8Array(16);
-  for (let i = 0; i < id.length; i++) {
+  for (let i = 0; i < id.length; i += 1) {
     id[i] = (seed * 3 + i) & 0xff;
   }
   return id;
@@ -76,7 +76,7 @@ describe('per-IP rate limiting', () => {
     });
     wsB.send(encodeHello({ roomId: makeRoomId(2), intent: 'create' }));
     const frame = await waitFor(() => frames[0]);
-    expect(decodeServerFrame(frame)).toEqual({ type: 'ERROR', code: 'RATE_LIMITED' });
+    expect(decodeServerFrame(frame)).toStrictEqual({ type: 'ERROR', code: 'RATE_LIMITED' });
     wsA.close();
     wsB.close();
   });
@@ -146,7 +146,7 @@ describe('HALF_OPEN handshake metering', () => {
     const nonce = new Uint8Array(12);
     const ciphertext = new Uint8Array(48);
     crypto.getRandomValues(ciphertext);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i += 1) {
       alice.send(encodeHandshake(nonce, ciphertext));
     }
 

@@ -113,9 +113,9 @@ export const startProdDist = async (): Promise<ProdDist> => {
       relay = undefined;
     }
     throw new Error(`relay could not bind a free port in ${String(PORT_ATTEMPTS)} attempts`);
-  } catch (error) {
+  } catch (cause) {
     await stop();
-    throw error;
+    throw cause;
   }
 };
 

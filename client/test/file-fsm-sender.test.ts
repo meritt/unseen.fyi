@@ -77,13 +77,13 @@ const makeDeps = (
   return { deps, envelopes, events, frames, setWs: (next) => (ws = next) };
 };
 
-beforeEach(() => {
-  resetFileStateOnTerminate();
+beforeEach(async () => {
+  await resetFileStateOnTerminate();
   clearMessages();
 });
 
-afterEach(() => {
-  resetFileStateOnTerminate();
+afterEach(async () => {
+  await resetFileStateOnTerminate();
   clearMessages();
 });
 
@@ -99,7 +99,7 @@ describe('startTransfer — preconditions', () => {
       file: makeFile(10, 'busy.bin'),
     };
     await sender.startTransfer(makeFile(100, 'second.bin'));
-    expect(envelopes).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
   });
 
   test('no-op when incomingActive already set', async () => {
@@ -112,15 +112,15 @@ describe('startTransfer — preconditions', () => {
       size: 200,
     };
     await sender.startTransfer(makeFile(100, 'second.bin'));
-    expect(envelopes).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
   });
 
   test('zero-size file → file_transfer_failed event, no offer', async () => {
     const { deps, envelopes, events } = makeDeps();
     const sender = createFileSender(deps, () => asWorker(new MockWorker()));
     await sender.startTransfer(makeFile(0));
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual(['file_transfer_failed']);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual(['file_transfer_failed']);
     expect(transferActive.value).toBeNull();
   });
 
@@ -130,8 +130,8 @@ describe('startTransfer — preconditions', () => {
     const tooBig = makeFile(1, 'big.bin');
     Object.defineProperty(tooBig, 'size', { value: 200 * 1024 * 1024 });
     await sender.startTransfer(tooBig);
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual(['file_transfer_failed']);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual(['file_transfer_failed']);
   });
 
   test('rejected filename (".") → file_transfer_failed', async () => {
@@ -139,8 +139,8 @@ describe('startTransfer — preconditions', () => {
     const sender = createFileSender(deps, () => asWorker(new MockWorker()));
     const file = new File([new Uint8Array(10)], '.', { type: 'application/octet-stream' });
     await sender.startTransfer(file);
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual(['file_transfer_failed']);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual(['file_transfer_failed']);
   });
 });
 
@@ -150,7 +150,7 @@ describe('startTransfer — happy path', () => {
     const sender = createFileSender(deps, () => asWorker(new MockWorker()));
     await sender.startTransfer(makeFile(100, 'docs/foo bar.bin'));
     expect(transferActive.value?.phase).toBe('offered');
-    expect(envelopes.length).toBe(1);
+    expect(envelopes).toHaveLength(1);
     const [first] = envelopes;
     expect(first?.kind).toBe('file_offer');
     if (first?.kind === 'file_offer') {
@@ -164,7 +164,7 @@ describe('startTransfer — happy path', () => {
     const { deps, envelopes } = makeDeps(false);
     const sender = createFileSender(deps, () => asWorker(new MockWorker()));
     await sender.startTransfer(makeFile(50, 'rollback.bin'));
-    expect(envelopes.length).toBe(1);
+    expect(envelopes).toHaveLength(1);
     expect(transferActive.value).toBeNull();
   });
 });
@@ -275,7 +275,7 @@ describe('send loop ownership', () => {
     workers[1]?.simulateMessage({ kind: 'ready' });
     await Bun.sleep(120);
 
-    expect(frames).toEqual([]);
+    expect(frames).toStrictEqual([]);
     expect(transferActive.value?.phase).toBe('sending');
   });
 });
@@ -313,7 +313,7 @@ describe('worker start', () => {
 
       expect(next).toBeDefined();
       expect(transferActive.value?.tid).toBe(next);
-      expect(events).toEqual(['file_transfer_failed']);
+      expect(events).toStrictEqual(['file_transfer_failed']);
       expect(cancels(envelopes)).toBe(1);
     } finally {
       jest.useRealTimers();
@@ -333,7 +333,7 @@ describe('worker start', () => {
       jest.advanceTimersByTime(10_000);
       await settle();
 
-      expect(events).toEqual(['file_transfer_cancelled']);
+      expect(events).toStrictEqual(['file_transfer_cancelled']);
       expect(cancels(envelopes)).toBe(1);
     } finally {
       jest.useRealTimers();
@@ -420,7 +420,7 @@ describe('dispatchFromReceiver — file_cancel from receiver', () => {
       side: 'sender',
       reason: 'user_aborted',
     });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
     expect(transferActive.value).not.toBeNull();
   });
 });
@@ -454,7 +454,7 @@ describe('dispatchFromReceiver — file_progress', () => {
     makeSendingState(1000);
     sender.dispatchFromReceiver({ kind: 'file_progress', tid, received_bytes: 500 });
     sender.dispatchFromReceiver({ kind: 'file_progress', tid, received_bytes: 100 });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
     expect(transferActive.value?.phase).toBe('sending');
   });
 
@@ -463,7 +463,7 @@ describe('dispatchFromReceiver — file_progress', () => {
     const sender = createFileSender(deps, () => asWorker(new MockWorker()));
     makeSendingState(1000);
     sender.dispatchFromReceiver({ kind: 'file_progress', tid, received_bytes: 9999 });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
     expect(transferActive.value?.phase).toBe('sending');
   });
 });
@@ -480,7 +480,7 @@ describe('cancelActive (user)', () => {
       file: makeFile(10, 'x.bin'),
     };
     sender.cancelActive();
-    expect(envelopes.length).toBe(1);
+    expect(envelopes).toHaveLength(1);
     const [first] = envelopes;
     expect(first?.kind).toBe('file_cancel');
     expect(events).toContain('file_transfer_cancelled');

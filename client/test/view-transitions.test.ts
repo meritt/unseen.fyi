@@ -80,7 +80,7 @@ describe('runStateTransition', () => {
       }).not.toThrow();
       expect(ran).toBe(1);
       await Bun.sleep(10);
-      expect(unhandled).toEqual([]);
+      expect(unhandled).toStrictEqual([]);
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }

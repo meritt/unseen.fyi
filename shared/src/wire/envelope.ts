@@ -172,7 +172,7 @@ const PARSERS: { readonly [K in EnvelopeKind]: Parser<K> } = {
   }),
 };
 
-const REQUIRED_FIELD_COUNT: { readonly [K in EnvelopeKind]: number } = {
+const REQUIRED_FIELD_COUNT: Readonly<Record<EnvelopeKind, number>> = {
   msg: 2,
   resume: 1,
   resume_ack: 1,

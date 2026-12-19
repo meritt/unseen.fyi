@@ -8,7 +8,7 @@ import { MSG_RELAY } from '../src/wire/msg-types.ts';
 
 const makeNonce = (): Bytes => {
   const n = new Uint8Array(12);
-  for (let i = 0; i < n.length; i++) {
+  for (let i = 0; i < n.length; i += 1) {
     n[i] = i * 5 + 2;
   }
   return n;
@@ -16,7 +16,7 @@ const makeNonce = (): Bytes => {
 
 const makeCiphertext = (length: number): Bytes => {
   const ct = new Uint8Array(length);
-  for (let i = 0; i < length; i++) {
+  for (let i = 0; i < length; i += 1) {
     ct[i] = (i * 17 + 3) & 0xff;
   }
   return ct;
@@ -36,8 +36,8 @@ describe('RELAY v2 wire layout', () => {
     expect(decoded?.type).toBe('RELAY');
     if (decoded?.type === 'RELAY') {
       expect(decoded.kind).toBe(RELAY_KIND_MSG);
-      expect(decoded.nonce).toEqual(nonce);
-      expect(decoded.ciphertext).toEqual(ciphertext);
+      expect(decoded.nonce).toStrictEqual(nonce);
+      expect(decoded.ciphertext).toStrictEqual(ciphertext);
     }
   });
 
@@ -49,8 +49,8 @@ describe('RELAY v2 wire layout', () => {
     expect(decoded?.type).toBe('RELAY');
     if (decoded?.type === 'RELAY') {
       expect(decoded.kind).toBe(RELAY_KIND_CHUNK);
-      expect(decoded.nonce).toEqual(nonce);
-      expect(decoded.ciphertext).toEqual(ciphertext);
+      expect(decoded.nonce).toStrictEqual(nonce);
+      expect(decoded.ciphertext).toStrictEqual(ciphertext);
     }
   });
 
@@ -63,9 +63,9 @@ describe('RELAY v2 wire layout', () => {
 
     expect(bytes[0]).toBe(MSG_RELAY);
     expect(bytes[RELAY_KIND_OFFSET]).toBe(RELAY_KIND_CHUNK);
-    expect(bytes.slice(RELAY_NONCE_OFFSET, RELAY_NONCE_OFFSET + 12)).toEqual(nonce);
+    expect(bytes.slice(RELAY_NONCE_OFFSET, RELAY_NONCE_OFFSET + 12)).toStrictEqual(nonce);
     expect(view.getUint16(RELAY_CT_LEN_OFFSET, true)).toBe(ciphertext.length);
-    expect(bytes.slice(RELAY_HEADER_LENGTH, RELAY_HEADER_LENGTH + ciphertext.length)).toEqual(
+    expect(bytes.slice(RELAY_HEADER_LENGTH, RELAY_HEADER_LENGTH + ciphertext.length)).toStrictEqual(
       ciphertext,
     );
     expect(buf.byteLength).toBe(RELAY_HEADER_LENGTH + ciphertext.length);

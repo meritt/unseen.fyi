@@ -10,7 +10,7 @@ const OUT_DIR = path.resolve(Bun.env.UNSEEN_DIST_DIR ?? path.join(__dirname, 'di
 const TEMPLATES_DIR = path.join(__dirname, 'templates');
 const ASSETS_DIR = 'assets';
 
-const isRecord = (value: unknown): value is { readonly [k: string]: unknown } =>
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object';
 
 const resolveDictString = (dotted: string): string => {
@@ -129,7 +129,7 @@ const rewriteWorkerUrls = async (outputs: readonly BuildOutput[]): Promise<Sourc
     (output) =>
       output.kind === 'entry-point' &&
       output.path.endsWith('.js') &&
-      /worker/u.test(path.basename(output.path)),
+      path.basename(output.path).includes('worker'),
   );
   const rewrites = new Map<string, string>();
   for (const literal of WORKER_URL_LITERALS) {

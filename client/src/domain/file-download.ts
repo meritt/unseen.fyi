@@ -51,15 +51,15 @@ export const downloadAttachment = async (
       await writable.write(file);
       await writable.close();
       return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') {
         return;
       }
       if (
-        error instanceof DOMException &&
-        (error.name === 'NotFoundError' || error.name === 'NotReadableError')
+        cause instanceof DOMException &&
+        (cause.name === 'NotFoundError' || cause.name === 'NotReadableError')
       ) {
-        throw error;
+        throw cause;
       }
     }
   }

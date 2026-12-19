@@ -76,20 +76,20 @@ describe('post-allocation failure: terminate, counter never rolls back', () => {
     });
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(false);
-    expect(h.reasons).toEqual(['send_failed']);
+    expect(h.reasons).toStrictEqual(['send_failed']);
     expect(h.state.counterCommitted).toBe(1n);
     expect(h.state.counterReserved).toBe(1n);
-    expect(h.persisted).toEqual([1n]);
+    expect(h.persisted).toStrictEqual([1n]);
   });
 
   test('encrypt throw after allocate → terminate with the encrypt reason, counter stays bumped', async () => {
     const h = makeHarness({} as CryptoKey);
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(false);
-    expect(h.reasons).toEqual(['encrypt_failed']);
-    expect(h.sent.length).toBe(0);
+    expect(h.reasons).toStrictEqual(['encrypt_failed']);
+    expect(h.sent).toHaveLength(0);
     expect(h.state.counterCommitted).toBe(1n);
-    expect(h.persisted).toEqual([1n]);
+    expect(h.persisted).toStrictEqual([1n]);
   });
 });
 
@@ -106,9 +106,9 @@ describe('pre-allocation preflight failure: no counter burned, no terminate', ()
     });
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(false);
-    expect(h.reasons).toEqual([]);
+    expect(h.reasons).toStrictEqual([]);
     expect(h.state.counterCommitted).toBe(0n);
-    expect(h.persisted).toEqual([]);
+    expect(h.persisted).toStrictEqual([]);
   });
 
   test('backpressure above threshold → false, session lives, counter untouched', async () => {
@@ -123,7 +123,7 @@ describe('pre-allocation preflight failure: no counter burned, no terminate', ()
     });
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(false);
-    expect(h.reasons).toEqual([]);
+    expect(h.reasons).toStrictEqual([]);
     expect(h.state.counterCommitted).toBe(0n);
   });
 
@@ -133,7 +133,7 @@ describe('pre-allocation preflight failure: no counter burned, no terminate', ()
     });
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(false);
-    expect(h.reasons).toEqual([]);
+    expect(h.reasons).toStrictEqual([]);
     expect(h.state.counterCommitted).toBe(0n);
   });
 
@@ -141,7 +141,7 @@ describe('pre-allocation preflight failure: no counter burned, no terminate', ()
     const h = makeHarness(await setupKey(), { isTerminated: (): boolean => true });
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(false);
-    expect(h.reasons).toEqual([]);
+    expect(h.reasons).toStrictEqual([]);
     expect(h.state.counterCommitted).toBe(0n);
   });
 });
@@ -151,9 +151,9 @@ describe('success path', () => {
     const h = makeHarness(await setupKey());
     const ok = await runRelaySendTask(h.task);
     expect(ok).toBe(true);
-    expect(h.sent.length).toBe(1);
-    expect(h.reasons).toEqual([]);
+    expect(h.sent).toHaveLength(1);
+    expect(h.reasons).toStrictEqual([]);
     expect(h.state.counterCommitted).toBe(1n);
-    expect(h.persisted).toEqual([1n]);
+    expect(h.persisted).toStrictEqual([1n]);
   });
 });

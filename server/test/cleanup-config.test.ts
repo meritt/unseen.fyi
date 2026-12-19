@@ -22,7 +22,7 @@ describe('cleanup grace configuration', () => {
 
   test('loadConfig rejects negative or non-finite UNSEEN_GRACE_MS', async () => {
     await withEnv({ UNSEEN_GRACE_MS: '-1' }, () => {
-      expect(() => loadConfig()).toThrow(/UNSEEN_GRACE_MS/);
+      expect(() => loadConfig()).toThrow(/UNSEEN_GRACE_MS/u);
     });
   });
 

@@ -2,9 +2,9 @@ import { importAesGcmKey } from '@unseen/shared/crypto/aesgcm.ts';
 import { wrapSessionKey } from '@unseen/shared/crypto/aeskw.ts';
 import { deriveRoomKeys, type RoomKeys } from '@unseen/shared/crypto/derive-room-keys.ts';
 import {
-  type Bytes,
   base64urlDecode,
   base64urlEncode,
+  type Bytes,
   hexEncode,
 } from '@unseen/shared/crypto/encoding.ts';
 import { deriveRekeyedSessionKey, generateRekeyKeyPair } from '@unseen/shared/crypto/rekey.ts';
@@ -21,8 +21,8 @@ import {
 } from '@unseen/shared/wire/file-frame.ts';
 import type { HelloIntent } from '@unseen/shared/wire/intent.ts';
 import {
-  decodeRekeyDonePayload,
   decodeModeUpgradedPayload,
+  decodeRekeyDonePayload,
   decodeRekeyPubkeyPayload,
 } from '@unseen/shared/wire/mode-frame.ts';
 import type { Role } from '@unseen/shared/wire/role.ts';
@@ -72,8 +72,8 @@ import {
 } from './passkey.ts';
 import {
   type CounterMode,
-  type ReceiveState,
   decryptIncoming,
+  type ReceiveState,
   validateAndDecryptFrame,
 } from './receive.ts';
 import { allocateCounter, createSendSerializer, runRelaySendTask, type SendState } from './send.ts';
@@ -676,8 +676,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     if (kind === RELAY_KIND_CHUNK) {
       try {
         await fileReceiver?.dispatchChunkFrame(nonce, ciphertext, mode);
-      } catch (err: unknown) {
-        const reason = err instanceof Error ? err.message : 'relay_chunk_dispatch_failed';
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : 'relay_chunk_dispatch_failed';
         terminate(reason);
       }
       return;
@@ -1185,8 +1185,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       });
       resumedKey = r.sessionKey;
       resumedWrap = r.wrapKey;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : 'passkey_resume_failed';
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : 'passkey_resume_failed';
       if (reason === 'passkey_resume_get_rejected' && !terminated) {
         sessionState.value = 'RESUME_LOCKED';
         return 'locked';

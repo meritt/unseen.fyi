@@ -25,7 +25,7 @@ const collectStrings = (result: TemplateResult): string => {
       seen.add(template);
       const { strings, values } = template;
       let combined = '';
-      for (let i = 0; i < strings.length; i++) {
+      for (let i = 0; i < strings.length; i += 1) {
         combined += strings[i] ?? '';
         if (i < values.length) {
           combined += walk(values[i]);

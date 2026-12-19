@@ -34,8 +34,8 @@ import {
 import {
   peerMode,
   reconnectAttemptAtMs,
-  type SessionState,
   sessionMode,
+  type SessionState,
   sessionState,
 } from '../state/session-state.ts';
 import {

@@ -9,8 +9,9 @@ import {
 } from '@unseen/shared/wire/codec.ts';
 import { RELAY_KIND_CHUNK, RELAY_KIND_MSG } from '@unseen/shared/wire/file-frame.ts';
 
-import { startServer, type StartedServer } from '../src/server.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
 import {
+  isFrame,
   openPeer,
   type Peer,
   RELAXED_IP_LIMITS,
@@ -32,7 +33,7 @@ const openClient = async (): Promise<Peer> => await openPeer(started.url);
 
 const makeRoomId = (seed: number): Bytes => {
   const id = new Uint8Array(16);
-  for (let i = 0; i < id.length; i++) {
+  for (let i = 0; i < id.length; i += 1) {
     id[i] = (seed + i * 7) & 0xff;
   }
   return id;
@@ -60,16 +61,18 @@ describe('relay happy path', () => {
 
     alice.ws.send(encodeHello({ roomId, intent: 'create' }));
     const aliceAck = expectFrame(await alice.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(aliceAck)).toEqual({ type: 'ACK', role: 'initiator' });
+    expect(decodeServerFrame(aliceAck)).toStrictEqual({ type: 'ACK', role: 'initiator' });
 
     bob.ws.send(encodeHello({ roomId, intent: 'join' }));
     const bobAck = expectFrame(await bob.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(bobAck)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(bobAck)).toStrictEqual({ type: 'ACK', role: 'joiner' });
 
     const alicePeerJoinedRaw = await alice.waitFor(
       (event) => event.kind === 'frame' && event.data !== aliceAck,
     );
-    expect(decodeServerFrame(expectFrame(alicePeerJoinedRaw))).toEqual({ type: 'PEER_JOINED' });
+    expect(decodeServerFrame(expectFrame(alicePeerJoinedRaw))).toStrictEqual({
+      type: 'PEER_JOINED',
+    });
 
     const nonce = new Uint8Array(12);
     nonce[0] = 0x01;
@@ -120,7 +123,7 @@ describe('relay happy path', () => {
 
     bob.ws.send(encodeHello({ roomId, intent: 'join' }));
     const bobAck = expectFrame(await bob.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(bobAck)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(bobAck)).toStrictEqual({ type: 'ACK', role: 'joiner' });
     await alice.waitFor((event) => event.kind === 'frame' && event.data !== bobAck);
 
     const nonce = new Uint8Array(12);
@@ -172,7 +175,7 @@ describe('relay happy path', () => {
     const charlie = await openClient();
     charlie.ws.send(encodeHello({ roomId, intent: 'join' }));
     const charlieAck = expectFrame(await charlie.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(charlieAck)).toEqual({ type: 'ERROR', code: 'ROOM_FULL' });
+    expect(decodeServerFrame(charlieAck)).toStrictEqual({ type: 'ERROR', code: 'ROOM_FULL' });
 
     const closed = expectClose(await charlie.waitFor((event) => event.kind === 'close'));
     expect(closed.code).toBe(1008);
@@ -191,7 +194,7 @@ describe('relay happy path', () => {
     const intruder = await openClient();
     intruder.ws.send(encodeHello({ roomId, intent: 'create' }));
     const ack = expectFrame(await intruder.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(ack)).toEqual({ type: 'ERROR', code: 'ROOM_ALREADY_EXISTS' });
+    expect(decodeServerFrame(ack)).toStrictEqual({ type: 'ERROR', code: 'ROOM_ALREADY_EXISTS' });
 
     alice.close();
     intruder.close();
@@ -202,7 +205,7 @@ describe('relay happy path', () => {
     const lone = await openClient();
     lone.ws.send(encodeHello({ roomId, intent: 'join' }));
     const ack = expectFrame(await lone.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(ack)).toEqual({ type: 'ERROR', code: 'ROOM_NOT_FOUND' });
+    expect(decodeServerFrame(ack)).toStrictEqual({ type: 'ERROR', code: 'ROOM_NOT_FOUND' });
     lone.close();
   });
 
@@ -224,10 +227,10 @@ describe('relay happy path', () => {
     const bob2 = await openClient();
     bob2.ws.send(encodeHello({ roomId, intent: 'join' }));
     const bob2Ack = expectFrame(await bob2.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(bob2Ack)).toEqual({ type: 'ERROR', code: 'ROOM_FULL' });
+    expect(decodeServerFrame(bob2Ack)).toStrictEqual({ type: 'ERROR', code: 'ROOM_FULL' });
 
     await Bun.sleep(200);
-    expect(alice.events.filter((e) => e.kind === 'frame').length).toBe(3);
+    expect(alice.events.filter((e) => e.kind === 'frame')).toHaveLength(3);
 
     alice.close();
     bob2.close();
@@ -259,7 +262,7 @@ describe('relay happy path', () => {
     const bobResume = await openClient();
     bobResume.ws.send(encodeHello({ roomId, intent: 'resume' }));
     const ack = expectFrame(await bobResume.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(ack)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(ack)).toStrictEqual({ type: 'ACK', role: 'joiner' });
 
     alice.close();
     bobResume.close();
@@ -270,16 +273,11 @@ describe('relay happy path', () => {
     const alice = await openClient();
     const bob = await openClient();
 
-    const isType =
-      (type: string) =>
-      (event: ServerEvent): boolean =>
-        event.kind === 'frame' && decodeServerFrame(event.data)?.type === type;
-
     alice.ws.send(encodeHello({ roomId, intent: 'create' }));
-    await alice.waitFor(isType('ACK'));
+    await alice.waitFor(isFrame('ACK'));
     bob.ws.send(encodeHello({ roomId, intent: 'join' }));
-    await bob.waitFor(isType('ACK'));
-    await alice.waitFor(isType('PEER_JOINED'));
+    await bob.waitFor(isFrame('ACK'));
+    await alice.waitFor(isFrame('PEER_JOINED'));
 
     const hsNonce = new Uint8Array(12);
     const hsCipher = new Uint8Array(48);
@@ -288,7 +286,7 @@ describe('relay happy path', () => {
     await bob.waitFor((event) => event.kind === 'frame' && new Uint8Array(event.data)[0] === 0x04);
 
     bob.close();
-    await alice.waitFor(isType('PEER_DISCONNECTED'));
+    await alice.waitFor(isFrame('PEER_DISCONNECTED'));
     await Bun.sleep(30);
 
     const strayCipher = new Uint8Array(48);
@@ -301,7 +299,7 @@ describe('relay happy path', () => {
     const bobResume = await openClient();
     bobResume.ws.send(encodeHello({ roomId, intent: 'resume' }));
     const ack = expectFrame(await bobResume.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(ack)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(ack)).toStrictEqual({ type: 'ACK', role: 'joiner' });
 
     alice.close();
     bobResume.close();
@@ -324,7 +322,7 @@ describe('relay happy path', () => {
     const bobResume = await openClient();
     bobResume.ws.send(encodeHello({ roomId, intent: 'resume' }));
     const ack = expectFrame(await bobResume.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(ack)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(ack)).toStrictEqual({ type: 'ACK', role: 'joiner' });
 
     alice.close();
     bobResume.close();
@@ -337,16 +335,16 @@ describe('relay happy path', () => {
 
     alice.ws.send(encodeHello({ roomId, intent: 'create' }));
     const aliceAck = expectFrame(await alice.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(aliceAck)).toEqual({ type: 'ACK', role: 'initiator' });
+    expect(decodeServerFrame(aliceAck)).toStrictEqual({ type: 'ACK', role: 'initiator' });
 
     bob.ws.send(encodeHello({ roomId, intent: 'join' }));
     const bobAck = expectFrame(await bob.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(bobAck)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(bobAck)).toStrictEqual({ type: 'ACK', role: 'joiner' });
 
     const alicePeerJoined = expectFrame(
       await alice.waitFor((event) => event.kind === 'frame' && event.data !== aliceAck),
     );
-    expect(decodeServerFrame(alicePeerJoined)).toEqual({ type: 'PEER_JOINED' });
+    expect(decodeServerFrame(alicePeerJoined)).toStrictEqual({ type: 'PEER_JOINED' });
 
     alice.close();
     bob.close();
@@ -378,7 +376,7 @@ describe('handshake hardening', () => {
         (event) => event.kind === 'frame' && new Uint8Array(event.data)[0] === 0x08,
       ),
     );
-    expect(decodeServerFrame(err)).toEqual({ type: 'ERROR', code: 'INVALID_PAYLOAD' });
+    expect(decodeServerFrame(err)).toStrictEqual({ type: 'ERROR', code: 'INVALID_PAYLOAD' });
     await alice.waitFor((event) => event.kind === 'close');
 
     alice.close();
@@ -404,7 +402,7 @@ describe('handshake hardening', () => {
         (event) => event.kind === 'frame' && new Uint8Array(event.data)[0] === 0x08,
       ),
     );
-    expect(decodeServerFrame(err)).toEqual({ type: 'ERROR', code: 'BAD_STATE' });
+    expect(decodeServerFrame(err)).toStrictEqual({ type: 'ERROR', code: 'BAD_STATE' });
 
     alice.close();
     bob.close();

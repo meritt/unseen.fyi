@@ -107,7 +107,7 @@ describe('IPv6 /64 folding', () => {
 describe('per-map entry cap', () => {
   test('insert at the cap evicts the oldest bucket instead of blocking new clients', () => {
     const limiter = createIpLimiter(strictLimits);
-    for (let i = 0; i < MAX_BUCKETS_PER_MAP; i++) {
+    for (let i = 0; i < MAX_BUCKETS_PER_MAP; i += 1) {
       limiter.check(`key-${String(i)}`, 'connect');
     }
     expect(limiter.size('connect')).toBe(MAX_BUCKETS_PER_MAP);

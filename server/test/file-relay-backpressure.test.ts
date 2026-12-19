@@ -9,7 +9,7 @@ import { MSG_RELAY } from '@unseen/shared/wire/msg-types.ts';
 
 import type { Config } from '../src/config.ts';
 import { WS_CLOSE_INTERNAL } from '../src/room/send.ts';
-import { startServer, type StartedServer } from '../src/server.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
 import { openPeer, type ServerEvent, TEST_ORIGIN, testConfig } from './_helpers/harness.ts';
 
 const servers: StartedServer[] = [];
@@ -26,7 +26,7 @@ const launch = (config: Config): StartedServer => {
 
 const makeRoomId = (seed: number): Bytes => {
   const id = new Uint8Array(16);
-  for (let i = 0; i < id.length; i++) {
+  for (let i = 0; i < id.length; i += 1) {
     id[i] = (seed * 11 + i * 5) & 0xff;
   }
   return id;
@@ -55,7 +55,7 @@ describe('file relay — per-connection RELAY rate limit', () => {
 
     bob.ws.send(encodeHello({ roomId, intent: 'join' }));
     const bobAck = expectFrame(await bob.waitFor((event) => event.kind === 'frame'));
-    expect(decodeServerFrame(bobAck)).toEqual({ type: 'ACK', role: 'joiner' });
+    expect(decodeServerFrame(bobAck)).toStrictEqual({ type: 'ACK', role: 'joiner' });
     await alice.waitFor((event) => event.kind === 'frame');
 
     const nonce = new Uint8Array(12);
@@ -63,7 +63,7 @@ describe('file relay — per-connection RELAY rate limit', () => {
     const ciphertext = new Uint8Array(32);
     crypto.getRandomValues(ciphertext);
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 6; i += 1) {
       const frame = encodeRelay({ kind: RELAY_KIND_CHUNK, nonce, ciphertext });
       alice.ws.send(frame);
     }
@@ -77,7 +77,7 @@ describe('file relay — per-connection RELAY rate limit', () => {
         return decoded?.type === 'ERROR' && decoded.code === 'RATE_LIMITED';
       }),
     );
-    expect(decodeServerFrame(aliceError)).toEqual({ type: 'ERROR', code: 'RATE_LIMITED' });
+    expect(decodeServerFrame(aliceError)).toStrictEqual({ type: 'ERROR', code: 'RATE_LIMITED' });
 
     const bobReceived = bob.events.filter(
       (event) => event.kind === 'frame' && new Uint8Array(event.data)[0] === MSG_RELAY,
@@ -104,7 +104,7 @@ const maskedBinaryFrame = (payload: Uint8Array): Uint8Array => {
   frame[0] = 0x82;
   frame[1] = 0x80 | payload.byteLength;
   frame.set(mask, 2);
-  for (let i = 0; i < payload.byteLength; i++) {
+  for (let i = 0; i < payload.byteLength; i += 1) {
     frame[6 + i] = (payload[i] ?? 0) ^ (mask[i % 4] ?? 0);
   }
   return frame;
@@ -160,7 +160,7 @@ describe('file relay — slow-receiver peer-buffer cap', () => {
       });
       let sentBytes = 0;
       while (sentBytes < 4 * PEER_BUFFER_CAP_BYTES && alice.ws.readyState === WebSocket.OPEN) {
-        for (let i = 0; i < FRAMES_PER_BURST; i++) {
+        for (let i = 0; i < FRAMES_PER_BURST; i += 1) {
           alice.ws.send(frame);
         }
         sentBytes += FRAMES_PER_BURST * frame.byteLength;
@@ -168,7 +168,7 @@ describe('file relay — slow-receiver peer-buffer cap', () => {
       }
 
       const aliceClose = await alice.waitFor((event) => event.kind === 'close', 10_000);
-      expect(aliceClose).toEqual({
+      expect(aliceClose).toStrictEqual({
         kind: 'close',
         code: WS_CLOSE_INTERNAL,
         reason: 'peer_buffer_overflow',

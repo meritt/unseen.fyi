@@ -19,7 +19,7 @@ import { RELAY_KIND_MSG } from '../src/wire/file-frame.ts';
 
 const makeRoomId = (): Bytes => {
   const id = new Uint8Array(16);
-  for (let i = 0; i < id.length; i++) {
+  for (let i = 0; i < id.length; i += 1) {
     id[i] = i + 1;
   }
   return id;
@@ -27,7 +27,7 @@ const makeRoomId = (): Bytes => {
 
 const makeNonce = (): Bytes => {
   const n = new Uint8Array(12);
-  for (let i = 0; i < n.length; i++) {
+  for (let i = 0; i < n.length; i += 1) {
     n[i] = i * 3 + 1;
   }
   return n;
@@ -56,8 +56,8 @@ describe('client frame encode/decode', () => {
     const decoded = decodeClientFrame(buf);
     expect(decoded?.type).toBe('HANDSHAKE');
     if (decoded?.type === 'HANDSHAKE') {
-      expect(decoded.nonce).toEqual(nonce);
-      expect(decoded.ciphertext).toEqual(ciphertext);
+      expect(decoded.nonce).toStrictEqual(nonce);
+      expect(decoded.ciphertext).toStrictEqual(ciphertext);
     }
   });
 
@@ -71,8 +71,8 @@ describe('client frame encode/decode', () => {
     expect(decoded?.type).toBe('RELAY');
     if (decoded?.type === 'RELAY') {
       expect(decoded.kind).toBe(RELAY_KIND_MSG);
-      expect(decoded.nonce).toEqual(nonce);
-      expect(decoded.ciphertext).toEqual(ciphertext);
+      expect(decoded.nonce).toStrictEqual(nonce);
+      expect(decoded.ciphertext).toStrictEqual(ciphertext);
     }
   });
 
@@ -121,28 +121,28 @@ describe('server frame encode/decode', () => {
       const buf = encodeAck(role);
       expect(buf.byteLength).toBe(2);
       const decoded = decodeServerFrame(buf);
-      expect(decoded).toEqual({ type: 'ACK', role });
+      expect(decoded).toStrictEqual({ type: 'ACK', role });
     }
   });
 
   test('PEER_JOINED and PEER_LEFT are single-byte frames', () => {
     expect(encodePeerJoined().byteLength).toBe(1);
     expect(encodePeerLeft().byteLength).toBe(1);
-    expect(decodeServerFrame(encodePeerJoined())).toEqual({ type: 'PEER_JOINED' });
-    expect(decodeServerFrame(encodePeerLeft())).toEqual({ type: 'PEER_LEFT' });
+    expect(decodeServerFrame(encodePeerJoined())).toStrictEqual({ type: 'PEER_JOINED' });
+    expect(decodeServerFrame(encodePeerLeft())).toStrictEqual({ type: 'PEER_LEFT' });
   });
 
   test('PEER_DISCONNECTED carries graceMs as u32 LE', () => {
     const buf = encodePeerDisconnected(GRACE_PERIOD_MS);
     expect(buf.byteLength).toBe(5);
     const decoded = decodeServerFrame(buf);
-    expect(decoded).toEqual({ type: 'PEER_DISCONNECTED', graceMs: GRACE_PERIOD_MS });
+    expect(decoded).toStrictEqual({ type: 'PEER_DISCONNECTED', graceMs: GRACE_PERIOD_MS });
   });
 
   test('ERROR round-trip preserves the enum variant', () => {
     const buf = encodeError('MODE_MISMATCH');
     expect(buf.byteLength).toBe(2);
-    expect(decodeServerFrame(buf)).toEqual({ type: 'ERROR', code: 'MODE_MISMATCH' });
+    expect(decodeServerFrame(buf)).toStrictEqual({ type: 'ERROR', code: 'MODE_MISMATCH' });
   });
 
   test('decoder rejects unknown error code byte', () => {

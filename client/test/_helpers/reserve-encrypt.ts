@@ -1,5 +1,5 @@
 import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
-import { type PlaintextEnvelope, encodeEnvelope } from '@unseen/shared/wire/envelope.ts';
+import { encodeEnvelope, type PlaintextEnvelope } from '@unseen/shared/wire/envelope.ts';
 import { RELAY_KIND_CHUNK, RELAY_KIND_MSG } from '@unseen/shared/wire/file-frame.ts';
 
 import { allocateCounter, encryptRelayFrame, type SendState } from '../../src/domain/send.ts';

@@ -249,8 +249,8 @@ export class FileBubble extends LitElement {
     if (record.source === 'opfs') {
       try {
         await record.handle.getFile();
-      } catch (error) {
-        if (isEvictionError(error)) {
+      } catch (cause) {
+        if (isEvictionError(cause)) {
           this.#emitUnavailable();
           return;
         }
@@ -259,8 +259,8 @@ export class FileBubble extends LitElement {
     }
     try {
       await downloadAttachment(record, name);
-    } catch (error) {
-      if (isEvictionError(error)) {
+    } catch (cause) {
+      if (isEvictionError(cause)) {
         this.#emitUnavailable();
       }
     }

@@ -165,8 +165,8 @@ const shutdown = async (): Promise<void> => {
 const runInit = async (init: InitMessage): Promise<void> => {
   try {
     await runPipeline(init);
-  } catch (err: unknown) {
-    const reason = err instanceof Error ? err.message : String(err);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
     postPlain({ kind: 'fatal', err: nonEmpty(reason, 'unknown') });
   }
   await shutdown();

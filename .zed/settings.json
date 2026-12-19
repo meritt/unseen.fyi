@@ -5,14 +5,12 @@
   "languages": {
     "JavaScript": {
       "format_on_save": "on",
-      "language_servers": ["typescript-language-server", "oxlint", "oxfmt"],
+      "language_servers": ["typescript-language-server"],
       "formatter": {
-        "language_server": {
-          "name": "oxfmt"
+        "external": {
+          "command": "bun",
+          "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"]
         }
-      },
-      "code_actions_on_format": {
-        "source.fixAll.oxc": true
       }
     }
   }

@@ -73,16 +73,16 @@ const makeDeps = (
   return { deps, envelopes, events };
 };
 
-beforeEach(() => {
-  resetFileStateOnTerminate();
+beforeEach(async () => {
+  await resetFileStateOnTerminate();
   clearMessages();
   fileTransferSupported.value = true;
   fileTransferReady.value = true;
   currentOpaqueDir.value = 'AbCdEfGhIjK';
 });
 
-afterEach(() => {
-  resetFileStateOnTerminate();
+afterEach(async () => {
+  await resetFileStateOnTerminate();
   clearMessages();
   fileTransferSupported.value = true;
   fileTransferReady.value = false;
@@ -94,7 +94,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ size: 200 * 1024 * 1024 }));
-    expect(envelopes).toEqual([
+    expect(envelopes).toStrictEqual([
       { kind: 'file_decline', tid: '1234567890abcdef', reason: 'too_large' },
     ]);
     expect(incomingActive.value).toBeNull();
@@ -104,7 +104,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ size: 0 }));
-    expect(envelopes[0]).toEqual({
+    expect(envelopes[0]).toStrictEqual({
       kind: 'file_decline',
       tid: '1234567890abcdef',
       reason: 'unsupported',
@@ -115,7 +115,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ name: '' }));
-    expect(envelopes[0]).toEqual({
+    expect(envelopes[0]).toStrictEqual({
       kind: 'file_decline',
       tid: '1234567890abcdef',
       reason: 'unsupported',
@@ -171,7 +171,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     expect(events).toContain('file_session_cap_reached');
     receiver.dispatchOffer(makeOffer({ tid: '2222222222222222', size: 1024 }));
     const capEvents = events.filter((e) => e === 'file_session_cap_reached');
-    expect(capEvents.length).toBe(1);
+    expect(capEvents).toHaveLength(1);
   });
 
   test('fileTransferSupported=false → file_decline { unsupported }', () => {
@@ -194,7 +194,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ name: 'photo.png', size: 4096 }));
-    expect(envelopes).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
     expect(incomingActive.value).toMatchObject({
       phase: 'offer-pending',
       name: 'photo.png',
@@ -224,7 +224,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     worker.simulateMessage({ kind: 'ready' });
     await acceptPromise;
     expect(worker.outbox[0]?.kind).toBe('init');
-    expect(envelopes).toEqual([{ kind: 'file_accept', tid }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_accept', tid }]);
     expect(incomingActive.value?.phase).toBe('receiving');
   });
 
@@ -241,12 +241,12 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const first = receiver.acceptOffer();
     const second = receiver.acceptOffer();
     await Bun.sleep(0);
-    expect(workers.length).toBe(1);
+    expect(workers).toHaveLength(1);
     workers[0]?.simulateMessage({ kind: 'ready' });
     await Promise.all([first, second]);
 
-    expect(workers.length).toBe(1);
-    expect(envelopes).toEqual([{ kind: 'file_accept', tid }]);
+    expect(workers).toHaveLength(1);
+    expect(envelopes).toStrictEqual([{ kind: 'file_accept', tid }]);
     expect(incomingActive.value?.phase).toBe('receiving');
   });
 
@@ -254,7 +254,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = setupOfferPending(deps, new MockWorker());
     receiver.declineOffer();
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
     expect(incomingActive.value).toBeNull();
   });
 
@@ -292,7 +292,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
       side: 'receiver',
       reason: 'user_aborted',
     });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
     expect(incomingActive.value?.phase).toBe('offer-pending');
   });
 
@@ -300,7 +300,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = setupOfferPending(deps, new MockWorker());
     receiver.cancelActive();
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
     expect(incomingActive.value).toBeNull();
   });
 
@@ -342,7 +342,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     expect(worker.terminated).toBe(true);
     expect(envelopes.some((envelope) => envelope.kind === 'file_accept')).toBe(false);
     expect(incomingActive.value).toBeNull();
-    expect(events).toEqual(['file_transfer_cancelled']);
+    expect(events).toStrictEqual(['file_transfer_cancelled']);
   });
 
   test('acceptOffer with currentOpaqueDir=undefined → file_decline { unsupported }', async () => {
@@ -350,7 +350,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const receiver = setupOfferPending(deps, new MockWorker());
     currentOpaqueDir.value = undefined;
     await receiver.acceptOffer();
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
   });
 });
@@ -370,16 +370,16 @@ describe('acceptOffer — worker init failure', () => {
 
     await receiver.acceptOffer();
 
-    expect(workers.length).toBe(1);
+    expect(workers).toHaveLength(1);
     expect(workers[0]?.terminated).toBe(true);
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
 
     const tid2 = '2222222222222222';
     receiver.dispatchOffer(makeOffer({ tid: tid2, name: 'file.bin', size: 1024 }));
     const secondAccept = receiver.acceptOffer();
     await Bun.sleep(0);
-    expect(workers.length).toBe(2);
+    expect(workers).toHaveLength(2);
     workers[1]?.simulateMessage({ kind: 'ready' });
     await secondAccept;
     expect(envelopes).toContainEqual({ kind: 'file_accept', tid: tid2 });
@@ -396,7 +396,7 @@ describe('acceptOffer — worker init failure', () => {
     worker.simulateMessage({ kind: 'fatal', err: 'lock_or_opfs_failed' });
     await acceptPromise;
     expect(worker.terminated).toBe(true);
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
   });
 
@@ -410,7 +410,7 @@ describe('acceptOffer — worker init failure', () => {
     worker.dispatchEvent(new Event('error'));
     await acceptPromise;
     expect(worker.terminated).toBe(true);
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
   });
 });
@@ -440,7 +440,7 @@ describe('chunk path — bounds, queue cap, cancel', () => {
     const receiver = createFileReceiver(deps, () => asWorker(worker));
     installReceivingState(8692, worker);
     receiver.cancelActive();
-    expect(envelopes[0]).toEqual({
+    expect(envelopes[0]).toStrictEqual({
       kind: 'file_cancel',
       tid,
       side: 'receiver',
@@ -554,8 +554,8 @@ describe('dispatchComplete — early file_complete', () => {
       sender_sha256: 'd'.repeat(64),
     });
     expect(worker.outbox.some((m) => m.kind === 'finalize')).toBe(false);
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual([]);
     const live = (incomingActive as unknown as { value: IncomingState | null }).value;
     if (live?.phase !== 'receiving') {
       throw new Error('expected receiving state');
@@ -586,8 +586,8 @@ describe('dispatchComplete — early file_complete', () => {
       tid: 'fedcba9876543210',
       sender_sha256: 'c'.repeat(64),
     });
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual([]);
     const live = (incomingActive as unknown as { value: IncomingState | null }).value;
     expect(live?.tid).toBe(tid);
   });

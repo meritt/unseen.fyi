@@ -62,8 +62,8 @@ const handleChunk = (msg: ChunkMessage): void => {
   let written: number;
   try {
     written = sah.write(data, { at: msg.seq * CHUNK_DATA_MAX_BYTES });
-  } catch (err: unknown) {
-    const reason = err instanceof Error ? err.message : String(err);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
     postPlain({ kind: 'fatal', err: nonEmpty(reason, 'sah_write_threw') });
     closedDeferred.resolve('abort');
     return;
@@ -86,8 +86,8 @@ const handleFinalize = (): void => {
   let fileSize: number;
   try {
     fileSize = sah.getSize();
-  } catch (err: unknown) {
-    const reason = err instanceof Error ? err.message : String(err);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
     postPlain({ kind: 'fatal', err: nonEmpty(reason, 'sah_getSize_threw') });
     closedDeferred.resolve('abort');
     return;
@@ -95,8 +95,8 @@ const handleFinalize = (): void => {
   let sha256Hex: string;
   try {
     sha256Hex = hasher.digest();
-  } catch (err: unknown) {
-    const reason = err instanceof Error ? err.message : String(err);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
     postPlain({ kind: 'fatal', err: nonEmpty(reason, 'sha256_digest_threw') });
     closedDeferred.resolve('abort');
     return;
@@ -139,12 +139,12 @@ const runPipeline = async (): Promise<void> => {
     await navigator.locks.request(init.lockName, { mode: 'exclusive' }, async (): Promise<void> => {
       await runLockCallback(init);
     });
-  } catch (err: unknown) {
-    const reason = err instanceof Error ? err.message : String(err);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
     postPlain({ kind: 'fatal', err: nonEmpty(reason, 'lock_or_opfs_failed') });
   }
   postPlain({ kind: 'closed' });
-  self.close();
+  globalThis.close();
 };
 
 self.addEventListener('message', (event: MessageEvent<WorkerIn>) => {

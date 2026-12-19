@@ -34,5 +34,4 @@ interface SaveFilePickerOptions {
 }
 
 declare var showSaveFilePicker:
-  | ((options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>)
-  | undefined;
+  ((options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>) | undefined;

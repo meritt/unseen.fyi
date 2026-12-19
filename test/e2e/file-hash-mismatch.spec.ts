@@ -37,7 +37,7 @@ test('hash mismatch: receiver tri-invariant verify catches a flipped byte, both 
               );
             }
             if (view !== undefined && view.length > 0) {
-              kind = view[view.length - 1];
+              kind = view.at(-1);
             }
           }
           if (kind === 0x01 && plaintext.byteLength > 14) {

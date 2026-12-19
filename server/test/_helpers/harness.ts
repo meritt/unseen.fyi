@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+
+import { decodeServerFrame, type ServerFrame } from '@unseen/shared/wire/codec.ts';
 import type { ServerWebSocket } from 'bun';
 
 import type { Config } from '../../src/config.ts';
@@ -22,7 +25,7 @@ export const testConfig = (overrides: Partial<Config> = {}): Config => ({
   allowedOrigins: [TEST_ORIGIN],
   ipLimits: DEFAULT_IP_LIMITS,
   relayBucket: DEFAULT_RELAY_BUCKET,
-  clientDistDir: '/tmp',
+  clientDistDir: tmpdir(),
   metricsEnabled: false,
   metricsUser: undefined,
   metricsPass: undefined,
@@ -94,8 +97,12 @@ export type StubSocket = {
 };
 
 export type ServerEvent =
-  | { kind: 'frame'; data: ArrayBuffer }
-  | { kind: 'close'; code: number; reason: string };
+  { kind: 'frame'; data: ArrayBuffer } | { kind: 'close'; code: number; reason: string };
+
+export const isFrame =
+  (type: ServerFrame['type']) =>
+  (event: ServerEvent): boolean =>
+    event.kind === 'frame' && decodeServerFrame(event.data)?.type === type;
 
 export type Peer = {
   readonly ws: WebSocket;

@@ -7,7 +7,7 @@ import { V1_HKDF, V11_REKEY } from '../src/protocol/test-vectors.ts';
 
 const makeSalt = (seed: number): Bytes => {
   const salt = new Uint8Array(32);
-  for (let i = 0; i < salt.length; i++) {
+  for (let i = 0; i < salt.length; i += 1) {
     salt[i] = (seed + i * 11) & 0xff;
   }
   return salt;
@@ -50,7 +50,7 @@ describe('rekey crypto primitives', () => {
       salt,
     });
 
-    expect(aliceMaterial.sessionKeyRaw).toEqual(bobMaterial.sessionKeyRaw);
+    expect(aliceMaterial.sessionKeyRaw).toStrictEqual(bobMaterial.sessionKeyRaw);
     expect(aliceMaterial.sessionKey.extractable).toBe(false);
     expect(bobMaterial.sessionKey.extractable).toBe(false);
   });
@@ -65,7 +65,7 @@ describe('rekey crypto primitives', () => {
       salt: makeSalt(13),
     });
     expect(material.sessionKey.extractable).toBe(false);
-    expect(crypto.subtle.exportKey('raw', material.sessionKey)).rejects.toThrow();
+    await expect(crypto.subtle.exportKey('raw', material.sessionKey)).rejects.toThrow();
   });
 
   test('derived key encrypts and decrypts AES-GCM round-trip', async () => {
@@ -108,12 +108,12 @@ describe('rekey crypto primitives', () => {
       peerPubRaw: bob.publicKeyRaw,
       salt: makeSalt(2),
     });
-    expect(m1.sessionKeyRaw).not.toEqual(m2.sessionKeyRaw);
+    expect(m1.sessionKeyRaw).not.toStrictEqual(m2.sessionKeyRaw);
   });
 
   test('rejects 31-byte and 33-byte peer pubkey', async () => {
     const alice = await generateRekeyKeyPair();
-    expect(
+    await expect(
       deriveRekeyedSessionKey({
         privSelf: alice.privateKey,
         myPubRaw: alice.publicKeyRaw,
@@ -121,7 +121,7 @@ describe('rekey crypto primitives', () => {
         salt: makeSalt(0),
       }),
     ).rejects.toThrow();
-    expect(
+    await expect(
       deriveRekeyedSessionKey({
         privSelf: alice.privateKey,
         myPubRaw: alice.publicKeyRaw,
@@ -133,7 +133,7 @@ describe('rekey crypto primitives', () => {
 
   test('reflection guard: rejects peer pubkey equal to own pubkey', async () => {
     const alice = await generateRekeyKeyPair();
-    expect(
+    await expect(
       deriveRekeyedSessionKey({
         privSelf: alice.privateKey,
         myPubRaw: alice.publicKeyRaw,

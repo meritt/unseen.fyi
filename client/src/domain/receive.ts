@@ -1,11 +1,11 @@
 import { aesGcmDecrypt } from '@unseen/shared/crypto/aesgcm.ts';
 import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
-import { type PlaintextEnvelope, decodeEnvelope } from '@unseen/shared/wire/envelope.ts';
+import { decodeEnvelope, type PlaintextEnvelope } from '@unseen/shared/wire/envelope.ts';
 import {
+  aadFor,
   RELAY_KIND_CHUNK,
   RELAY_KIND_MSG,
   type RelayKind,
-  aadFor,
 } from '@unseen/shared/wire/file-frame.ts';
 import type { Role } from '@unseen/shared/wire/role.ts';
 

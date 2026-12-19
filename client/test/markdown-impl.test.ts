@@ -30,7 +30,7 @@ describe('markdown subset parser', () => {
 
   test('italic via *...* becomes an emphasis node', () => {
     const ast = parseMarkdownString('*hi*');
-    expect(ast.nodes[0]).toEqual({
+    expect(ast.nodes[0]).toStrictEqual({
       type: 'emphasis',
       children: [{ type: 'text', value: 'hi' }],
     });
@@ -43,12 +43,12 @@ describe('markdown subset parser', () => {
 
   test('inline code wraps raw value untouched (including special chars)', () => {
     const ast = parseMarkdownString('`<script>` *literal*');
-    expect(ast.nodes[0]).toEqual({ type: 'code', value: '<script>' });
+    expect(ast.nodes[0]).toStrictEqual({ type: 'code', value: '<script>' });
   });
 
   test('link captures text and url separately', () => {
     const ast = parseMarkdownString('[example](https://example.com)');
-    expect(ast.nodes[0]).toEqual({
+    expect(ast.nodes[0]).toStrictEqual({
       type: 'link',
       text: 'example',
       url: 'https://example.com',
@@ -57,13 +57,13 @@ describe('markdown subset parser', () => {
 
   test('newline emits a break node', () => {
     const ast = parseMarkdownString('a\nb');
-    expect(ast.nodes.map((node) => node.type)).toEqual(['text', 'break', 'text']);
+    expect(ast.nodes.map((node) => node.type)).toStrictEqual(['text', 'break', 'text']);
   });
 
   test('raw HTML never produces tag nodes, just literal text', () => {
     const ast = parseMarkdownString('<script>alert(1)</script>');
     expect(ast.nodes).toHaveLength(1);
-    expect(ast.nodes[0]).toEqual({
+    expect(ast.nodes[0]).toStrictEqual({
       type: 'text',
       value: '<script>alert(1)</script>',
     });
@@ -78,7 +78,7 @@ describe('markdown subset parser', () => {
   test('escape with backslash makes the next character literal', () => {
     const ast = parseMarkdownString(String.raw`\*not italic\*`);
     expect(ast.nodes).toHaveLength(1);
-    expect(ast.nodes[0]).toEqual({ type: 'text', value: '*not italic*' });
+    expect(ast.nodes[0]).toStrictEqual({ type: 'text', value: '*not italic*' });
   });
 
   test('nested emphasis inside strong is allowed within the depth cap', () => {
@@ -116,7 +116,7 @@ describe('markdown subset parser', () => {
     expect(ast.nodes).toHaveLength(1);
     const node = ast.nodes[0]!;
     expect(node.type).toBe('strong');
-    expect(node.type === 'strong' ? node.children[0] : undefined).toEqual({
+    expect(node.type === 'strong' ? node.children[0] : undefined).toStrictEqual({
       type: 'text',
       value: 'Title text',
     });
