@@ -5,6 +5,7 @@ import type { BunPlugin } from 'bun';
 
 import { iconMarkup } from './src/components/icons.ts';
 import { en } from './src/i18n/en.ts';
+import { releaseStamp } from './src/version.ts';
 
 const __dirname = import.meta.dirname;
 const OUT_DIR = path.resolve(Bun.env.UNSEEN_DIST_DIR ?? path.join(__dirname, 'dist'));
@@ -279,6 +280,13 @@ const assertReferencesResolve = (sources: Sources): void => {
   }
 };
 
+const renderStamp = (): string => {
+  const stamp = releaseStamp(releaseSha);
+  return stamp === null
+    ? ''
+    : `<a class="version-stamp__sha" href="${stamp.commitUrl}" target="_blank" rel="noreferrer">git@${stamp.shortSha}</a>`;
+};
+
 const renderShell = async (
   templateName: string,
   stylesHtml: string,
@@ -286,6 +294,7 @@ const renderShell = async (
 ): Promise<void> => {
   const src = await Bun.file(path.join(TEMPLATES_DIR, templateName)).text();
   const expanded = expandPlaceholders(src)
+    .replace('<!--STAMP-->', renderStamp())
     .replaceAll(/<!--ICON:(?<name>[\w-]+)-->/gu, (_match, name: string) => iconMarkup(name))
     .replace('<!--STYLES-->', stylesHtml)
     .replace('<!--BUNDLE-->', bundleHtml);
