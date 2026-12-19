@@ -76,6 +76,7 @@ const SPA_ROUTES: ReadonlyMap<string, string> = new Map([
 const STATIC_ALLOWLIST: readonly RegExp[] = [
   /^\/assets\/[A-Za-z0-9._-]+\.(?:js|css|woff2|svg|png|webp|avif|ico)$/u,
   /^\/favicon\.svg$/u,
+  /^\/apple-touch-icon\.png$/u,
   /^\/robots\.txt$/u,
   /^\/sitemap\.xml$/u,
   /^\/og-image\.png$/u,

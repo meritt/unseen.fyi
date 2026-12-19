@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import type { BunPlugin } from 'bun';
 
+import { UNSEEN_LOGO, UNSEEN_LOGO_COMPACT } from './src/assets/unseen-svg-source.ts';
 import { iconMarkup } from './src/components/icons.ts';
 import { en } from './src/i18n/en.ts';
 import { releaseStamp } from './src/version.ts';
@@ -294,6 +295,8 @@ const renderShell = async (
 ): Promise<void> => {
   const src = await Bun.file(path.join(TEMPLATES_DIR, templateName)).text();
   const expanded = expandPlaceholders(src)
+    .replace('<!--LOGO-->', UNSEEN_LOGO)
+    .replace('<!--LOGO-COMPACT-->', UNSEEN_LOGO_COMPACT)
     .replace('<!--STAMP-->', renderStamp())
     .replaceAll(/<!--ICON:(?<name>[\w-]+)-->/gu, (_match, name: string) => iconMarkup(name))
     .replace('<!--STYLES-->', stylesHtml)
@@ -384,7 +387,13 @@ const buildOnce = async (): Promise<void> => {
   await renderShell('index.html', stylesHtml, bundleHtml);
   await renderShell('r402.html', stylesHtml, bundleHtml);
 
-  for (const fileName of ['favicon.svg', 'robots.txt', 'sitemap.xml', 'og-image.png']) {
+  for (const fileName of [
+    'favicon.svg',
+    'apple-touch-icon.png',
+    'robots.txt',
+    'sitemap.xml',
+    'og-image.png',
+  ]) {
     const src = await Bun.file(path.join(__dirname, 'src/assets', fileName)).bytes();
     await Bun.write(path.join(OUT_DIR, fileName), src);
   }

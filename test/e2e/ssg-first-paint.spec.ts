@@ -6,6 +6,7 @@ test('/ delivers prerendered landing copy in the initial HTML response', async (
   const html = await res.text();
   expect(html).toContain('<main class="landing">');
   expect(html).toContain('<h1 class="landing__logo"');
+  expect(html).toMatch(/<svg class="landing__logo-svg"[^>]*><g fill="currentColor">/u);
   expect(html).not.toContain('<landing-view');
   expect(html).not.toContain('<app-root');
   expect(html).toContain('Private one-on-one chat that disappears.');
@@ -23,6 +24,7 @@ test('/r402 delivers prerendered chat skeleton with Connecting… placeholder', 
   const html = await res.text();
   expect(html).toContain('<main class="chat"');
   expect(html).toContain('<header class="chat-header">');
+  expect(html).toMatch(/<svg class="chat-header__brand-svg"[^>]*><g fill="currentColor">/u);
   expect(html).not.toContain('<chat-view');
   expect(html).not.toContain('<chat-header>');
   expect(html).not.toContain('<app-root');
