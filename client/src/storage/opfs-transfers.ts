@@ -3,14 +3,13 @@ import { hkdf } from '@unseen/shared/crypto/hkdf.ts';
 import { HKDF_INFO_OPFS_TRANSFERS } from '@unseen/shared/hkdf-infos.ts';
 
 import { Signal } from '../state/signal.ts';
-import { createWorker } from '../workers/create-worker.ts';
+import { createWorker, workerReady } from '../workers/create-worker.ts';
+import { retryStorage } from './retry.ts';
 
 const ROOM_SECRET_LENGTH = 32;
 const OPAQUE_DIR_LENGTH = 8;
 
 const OPAQUE_DIR_RE = /^[A-Za-z0-9_-]{11}$/u;
-
-const PROBE_TIMEOUT_MS = 3000;
 
 export const OPFS_LOCK_NAME = 'X_TbN9q4-pZ';
 
@@ -63,29 +62,31 @@ const queryLiveLockNames = async (): Promise<ReadonlySet<string>> => {
   return names;
 };
 
+const sweepAndCreate = async (sessionDir: string): Promise<void> => {
+  const live = await queryLiveLockNames();
+  const root = await navigator.storage.getDirectory();
+  for await (const entry of root.values()) {
+    if (
+      entry.kind === 'directory' &&
+      OPAQUE_DIR_RE.test(entry.name) &&
+      entry.name !== sessionDir &&
+      !live.has(entry.name)
+    ) {
+      await root.removeEntry(entry.name, { recursive: true }).catch(() => {});
+    }
+  }
+  await root.getDirectoryHandle(sessionDir, { create: true });
+};
+
 export const bootSweepOpfs = async (sessionDir: string): Promise<{ readonly enabled: boolean }> => {
   try {
     await holdDirLivenessLock(sessionDir);
-    return await navigator.locks.request(
+    await navigator.locks.request(
       OPFS_LOCK_NAME,
       { mode: 'exclusive' },
-      async (): Promise<{ readonly enabled: boolean }> => {
-        const live = await queryLiveLockNames();
-        const root = await navigator.storage.getDirectory();
-        for await (const entry of root.values()) {
-          if (
-            entry.kind === 'directory' &&
-            OPAQUE_DIR_RE.test(entry.name) &&
-            entry.name !== sessionDir &&
-            !live.has(entry.name)
-          ) {
-            await root.removeEntry(entry.name, { recursive: true }).catch(() => {});
-          }
-        }
-        await root.getDirectoryHandle(sessionDir, { create: true });
-        return { enabled: true };
-      },
+      async () => await retryStorage(async () => await sweepAndCreate(sessionDir)),
     );
+    return { enabled: true };
   } catch {
     return { enabled: false };
   }
@@ -138,39 +139,16 @@ export const runOpfsCapabilityProbe = async (): Promise<boolean> => {
   if (globals.Worker === undefined || globals.navigator?.storage === undefined) {
     return false;
   }
-  let worker: Worker;
+  using cleanup = new DisposableStack();
   try {
-    worker = createWorker(new URL('../workers/file-probe-worker.js', import.meta.url), {
-      type: 'module',
-    });
+    const probe = cleanup.adopt(
+      createWorker(new URL('../workers/file-probe-worker.js', import.meta.url), { type: 'module' }),
+      (worker) => {
+        worker.terminate();
+      },
+    );
+    return await workerReady(probe);
   } catch {
     return false;
-  }
-  const probeWorker = worker;
-  const { promise, resolve } = Promise.withResolvers<boolean>();
-  AbortSignal.timeout(PROBE_TIMEOUT_MS).addEventListener(
-    'abort',
-    () => {
-      resolve(false);
-    },
-    { once: true },
-  );
-
-  probeWorker.addEventListener('message', (event: MessageEvent<{ readonly kind: string }>) => {
-    resolve(event.data.kind === 'ok');
-  });
-  probeWorker.addEventListener('error', () => {
-    resolve(false);
-  });
-  probeWorker.addEventListener('messageerror', () => {
-    resolve(false);
-  });
-
-  probeWorker.postMessage({ kind: 'probe' });
-
-  try {
-    return await promise;
-  } finally {
-    probeWorker.terminate();
   }
 };

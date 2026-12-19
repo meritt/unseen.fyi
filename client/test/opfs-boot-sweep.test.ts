@@ -35,6 +35,7 @@ const installShim = (
   initial: string[],
   overrides: {
     storageThrows?: boolean;
+    storageFailures?: number;
     locksThrows?: boolean;
     rejectRemoveFor?: string[];
     heldLockNames?: string[];
@@ -70,11 +71,16 @@ const installShim = (
       return { kind: 'directory', name };
     },
   };
+  let failuresLeft = overrides.storageFailures ?? 0;
   const navigatorShim: ShimNavigator = {
     storage: {
       getDirectory: async (): Promise<unknown> => {
         if (overrides.storageThrows === true) {
           throw new Error('stub: getDirectory rejected');
+        }
+        if (failuresLeft > 0) {
+          failuresLeft -= 1;
+          throw new DOMException('stub: transient', 'UnknownError');
         }
         return root;
       },
@@ -143,6 +149,16 @@ describe('bootSweepOpfs', () => {
     const result = await bootSweepOpfs('currentOpaq1');
 
     expect(result.enabled).toBe(false);
+  });
+
+  test('recovers when storage fails transiently', async () => {
+    const state = installShim(['orphanCcc33'], { storageFailures: 2 });
+
+    const result = await bootSweepOpfs('currentAa11');
+
+    expect(result.enabled).toBe(true);
+    expect(state.created).toStrictEqual(['currentAa11']);
+    expect(state.removed).toStrictEqual(['orphanCcc33']);
   });
 
   test('returns enabled=false when navigator.locks.request rejects', async () => {
