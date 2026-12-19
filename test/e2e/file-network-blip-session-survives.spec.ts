@@ -25,6 +25,7 @@ const waitForFileReady = async (page: Page): Promise<void> => {
       ).__unseenTest;
       return hook?.fileState?.fileTransferReady?.value === true;
     },
+    undefined,
     { timeout: 10_000 },
   );
 };

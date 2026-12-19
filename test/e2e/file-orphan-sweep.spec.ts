@@ -19,8 +19,8 @@ test('boot-sweep removes orphan opaque OPFS dirs while preserving the current se
           const rootDir = await navigator.storage.getDirectory();
           await rootDir.getDirectoryHandle(orphan, { create: true });
           root.__orphanSeeded__ = { ok: true };
-        } catch (err) {
-          root.__orphanSeeded__ = { ok: false, err: String(err) };
+        } catch (cause) {
+          root.__orphanSeeded__ = { ok: false, err: String(cause) };
         }
       })();
     }, ORPHAN_NAME);
@@ -40,6 +40,7 @@ test('boot-sweep removes orphan opaque OPFS dirs while preserving the current se
         ).__unseenTest;
         return hook?.fileState?.fileTransferReady?.value === true;
       },
+      undefined,
       { timeout: 10_000 },
     );
 

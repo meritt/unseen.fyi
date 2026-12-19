@@ -41,6 +41,7 @@ test('back-to-back transfers complete with no SAH lock InvalidStateError', async
         ).__unseenTest;
         return hook?.fileState?.transferActive?.value === null;
       },
+      undefined,
       { timeout: 10_000 },
     );
 

@@ -1,70 +1,16 @@
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-const closeAll = async (...contexts: readonly BrowserContext[]): Promise<void> => {
-  await Promise.all(contexts.map(async (ctx) => await ctx.close()));
-};
-
-const waitForActive = async (page: Page): Promise<void> => {
-  await expect(page.locator('[data-testid="status"]')).toHaveAttribute('data-state', 'ACTIVE', {
-    timeout: 10_000,
-  });
-};
-
-const forceFileTransferReady = async (page: Page): Promise<void> => {
-  await page.waitForFunction(() => {
-    const hook = (
-      globalThis as unknown as {
-        __unseenTest?: {
-          fileState?: { fileTransferSupported?: { value: boolean } };
-        };
-      }
-    ).__unseenTest;
-    return hook?.fileState?.fileTransferSupported !== undefined;
-  });
-  await page.evaluate(() => {
-    const hook = (
-      globalThis as unknown as {
-        __unseenTest?: {
-          fileState?: {
-            fileTransferSupported?: { value: boolean };
-            fileTransferReady?: { value: boolean };
-          };
-        };
-      }
-    ).__unseenTest;
-    const supported = hook?.fileState?.fileTransferSupported;
-    const ready = hook?.fileState?.fileTransferReady;
-    if (supported === undefined || ready === undefined) {
-      throw new Error('file-state hooks missing');
-    }
-    supported.value = true;
-    ready.value = true;
-  });
-};
-
-const openActiveRoom = async (
-  browser: Browser,
-): Promise<{
-  readonly aliceContext: BrowserContext;
-  readonly bobContext: BrowserContext;
-  readonly alice: Page;
-  readonly bob: Page;
-}> => {
-  const aliceContext = await browser.newContext();
-  const bobContext = await browser.newContext();
-  const alice = await aliceContext.newPage();
-  const bob = await bobContext.newPage();
-  await alice.goto('/');
-  await alice.getByTestId('create-room').click();
-  await alice.waitForURL(/\/r402#[\w-]{43}$/u);
-  await bob.goto(alice.url());
-  await waitForActive(alice);
-  await waitForActive(bob);
-  return { aliceContext, bobContext, alice, bob };
-};
+import {
+  closeAll,
+  forceFileTransferReady,
+  newPeerContext,
+  openActiveRoom,
+  waitForActive,
+  waitForFileTransferReady,
+} from './fixtures/file-helpers.ts';
 
 test('attach button hidden until session reaches ACTIVE', async ({ browser }) => {
-  const aliceContext = await browser.newContext();
+  const aliceContext = await newPeerContext(browser);
   const alice = await aliceContext.newPage();
   try {
     await alice.goto('/');
@@ -80,13 +26,13 @@ test('attach button hidden until session reaches ACTIVE', async ({ browser }) =>
     const textarea = alice.getByTestId('composer');
     await expect(textarea).toBeVisible();
     await expect(textarea).toBeEnabled();
-    const bobContext = await browser.newContext();
+    const bobContext = await newPeerContext(browser);
     try {
       const bob = await bobContext.newPage();
       await bob.goto(alice.url());
       await waitForActive(alice);
       await waitForActive(bob);
-      await forceFileTransferReady(alice);
+      await waitForFileTransferReady(alice);
       await expect(alice.getByTestId('composer-attach')).toBeVisible();
     } finally {
       await bobContext.close();
@@ -99,7 +45,6 @@ test('attach button hidden until session reaches ACTIVE', async ({ browser }) =>
 test('attach button is enabled when capability gates are satisfied', async ({ browser }) => {
   const { aliceContext, bobContext, alice } = await openActiveRoom(browser);
   try {
-    await forceFileTransferReady(alice);
     await expect(alice.getByTestId('composer-attach')).toBeEnabled();
   } finally {
     await closeAll(aliceContext, bobContext);
@@ -109,7 +54,6 @@ test('attach button is enabled when capability gates are satisfied', async ({ br
 test('attach button disabled (busy) while a transfer is in flight', async ({ browser }) => {
   const { aliceContext, bobContext, alice } = await openActiveRoom(browser);
   try {
-    await forceFileTransferReady(alice);
     await alice.evaluate(() => {
       const hook = (
         globalThis as unknown as {
@@ -133,8 +77,8 @@ test('attach button disabled (busy) while a transfer is in flight', async ({ bro
     });
     const button = alice.getByTestId('composer-attach');
     await expect(button).toBeDisabled();
-    await expect(button).toHaveAttribute('data-tooltip', /transfer/i);
-    await expect(button).toHaveAttribute('aria-description', /transfer/i);
+    await expect(button).toHaveAttribute('data-tooltip', /transfer/iu);
+    await expect(button).toHaveAttribute('aria-description', /transfer/iu);
   } finally {
     await closeAll(aliceContext, bobContext);
   }
@@ -176,7 +120,6 @@ test('attach button hidden when OPFS is unsupported', async ({ browser }) => {
 test('bidi filename is sanitized in composer chip preview', async ({ browser }) => {
   const { aliceContext, bobContext, alice } = await openActiveRoom(browser);
   try {
-    await forceFileTransferReady(alice);
     const attackName = 'inno‮exe.cnep';
     await alice.getByTestId('file-input').setInputFiles({
       name: attackName,

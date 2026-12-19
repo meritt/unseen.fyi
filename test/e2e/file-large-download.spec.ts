@@ -63,6 +63,7 @@ test('large file Download: `showSaveFilePicker` invoked with suggestedName match
         ).__capturedSaveCalls;
         return (captured?.length ?? 0) >= 1 && (captured?.[0]?.bytes ?? 0) > 0;
       },
+      undefined,
       { timeout: 5000 },
     );
     const calls = await bob.evaluate(
