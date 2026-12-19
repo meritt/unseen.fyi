@@ -22,8 +22,6 @@ import { addPeer, getPeer, type Room, type RoomRegistry } from '../room/registry
 import { endSocket, safeSend, sendErrorAndClose, WS_CLOSE_INTERNAL } from '../room/send.ts';
 import type { ConnectionData } from '../types.ts';
 
-const GRACE_MS_HINT = 5 * 60 * 1000;
-
 const MAX_HANDSHAKE_FORWARDS = 1;
 
 export type HandlerDeps = {
@@ -284,7 +282,7 @@ const handleClose = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): vo
   const remaining = room.initiator ?? room.joiner;
   if (remaining !== undefined) {
     releaseSender(remaining);
-    safeSend(remaining, encodePeerDisconnected(GRACE_MS_HINT));
+    safeSend(remaining, encodePeerDisconnected(deps.config.gracePeriodMs));
   }
 };
 

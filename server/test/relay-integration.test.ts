@@ -22,7 +22,7 @@ import {
 let started: StartedServer;
 
 beforeAll(() => {
-  started = startServer(testConfig({ ipLimits: RELAXED_IP_LIMITS }));
+  started = startServer(testConfig({ ipLimits: RELAXED_IP_LIMITS, gracePeriodMs: 90_000 }));
 });
 
 afterAll(async () => {
@@ -286,7 +286,11 @@ describe('relay happy path', () => {
     await bob.waitFor((event) => event.kind === 'frame' && new Uint8Array(event.data)[0] === 0x04);
 
     bob.close();
-    await alice.waitFor(isFrame('PEER_DISCONNECTED'));
+    const disconnected = await alice.waitFor(isFrame('PEER_DISCONNECTED'));
+    expect(decodeServerFrame(expectFrame(disconnected))).toStrictEqual({
+      type: 'PEER_DISCONNECTED',
+      graceMs: 90_000,
+    });
     await Bun.sleep(30);
 
     const strayCipher = new Uint8Array(48);
