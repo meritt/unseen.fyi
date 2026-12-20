@@ -2,15 +2,16 @@
   display: flex;
   gap: var(--space-3);
   align-items: center;
-  justify-content: space-between;
   padding: var(--space-2) calc(var(--space-6) + 1px);
 }
 
 .chat-header__brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   text-decoration: none;
   color: inherit;
+  margin-inline-end: auto;
   transition: transform var(--transition-fast);
 }
 
@@ -20,6 +21,27 @@
   block-size: 32px;
 }
 
-.chat-header__brand:hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .chat-header__brand:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@container chat (width < 500px) {
+  .upgrade-button__label {
+    display: none;
+  }
+}
+
+@container chat (width < 360px) {
+  .chat-header__brand-svg {
+    block-size: 24px;
+  }
+}
+
+@container chat (width < 320px) {
+  .chat-header__brand-svg {
+    inline-size: 28px;
+    block-size: 32px;
+  }
 }

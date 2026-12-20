@@ -276,7 +276,7 @@ const AUTOLINK_TRAILING_PUNCT = new Set(['.', ',', ';', ':', '!', '?', ')']);
 
 function tryConsumeAutolink(cursor: Cursor): MarkdownNode | undefined {
   const slice = cursor.source.slice(cursor.pos);
-  const prefixMatch = slice.match(AUTOLINK_PREFIX_RE);
+  const prefixMatch = AUTOLINK_PREFIX_RE.exec(slice);
   if (prefixMatch === null) {
     return undefined;
   }

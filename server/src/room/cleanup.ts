@@ -6,9 +6,7 @@ import {
 import { encodePeerLeft } from '@unseen/shared/wire/codec.ts';
 
 import type { Room, RoomRegistry } from './registry.ts';
-import { safeSend } from './send.ts';
-
-const WS_CLOSE_NORMAL = 1000;
+import { endSocket, safeSend, WS_CLOSE_NORMAL } from './send.ts';
 
 export type SweepOutcome = {
   readonly waitingExpired: number;
@@ -25,7 +23,9 @@ export const sweepRooms = (
   const rooms: Room[] = [...registry.list()];
   for (const room of rooms) {
     if (room.state === 'WAITING' && now - room.createdAtMs > INITIATOR_WAIT_TIMEOUT_MS) {
-      room.initiator?.close(WS_CLOSE_NORMAL, 'timeout');
+      if (room.initiator !== undefined) {
+        endSocket(room.initiator, WS_CLOSE_NORMAL, 'timeout');
+      }
       registry.delete(room.roomId);
       waitingExpired += 1;
       continue;
@@ -34,7 +34,7 @@ export const sweepRooms = (
       const remaining = room.initiator ?? room.joiner;
       if (remaining !== undefined) {
         safeSend(remaining, encodePeerLeft());
-        remaining.close(WS_CLOSE_NORMAL, 'grace_expired');
+        endSocket(remaining, WS_CLOSE_NORMAL, 'grace_expired');
       }
       registry.delete(room.roomId);
       graceExpired += 1;

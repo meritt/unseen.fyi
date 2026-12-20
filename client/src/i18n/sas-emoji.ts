@@ -1,8 +1,6 @@
-import { type SasEmojiEntry, SAS_POOL } from '@unseen/shared/protocol/sas-pool.ts';
+import { SAS_POOL, type SasEmojiEntry } from '@unseen/shared/protocol/sas-pool.ts';
 
 import { lang } from './lang.ts';
-
-export type { SasEmojiEntry };
 
 export const SAS_POOL_SIZE = 256;
 

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { tmpdir } from 'node:os';
 
 import { MAX_WIRE_BYTES } from '@unseen/shared/limits.ts';
 
-import { startServer, type StartedServer } from '../src/server.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
 import { emitMemoryPressure, openWs, testConfig } from './_helpers/harness.ts';
 
 let started: StartedServer;
@@ -17,7 +18,7 @@ afterAll(async () => {
 
 describe('Bun.file Content-Type defaults', () => {
   test('infers MIME type from extension', async () => {
-    const tmp = `/tmp/unseen-smoke-${String(Date.now())}`;
+    const tmp = `${tmpdir()}/unseen-smoke-${String(Date.now())}`;
     await Bun.write(`${tmp}.html`, '<!doctype html>');
     await Bun.write(`${tmp}.js`, 'export {};');
     await Bun.write(`${tmp}.css`, 'body{}');

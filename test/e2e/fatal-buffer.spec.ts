@@ -39,7 +39,7 @@ test('fatal-flow-3s-buffer: peer departure surfaces FATAL_ENDING overlay before 
     const ending = (await bob.getByTestId('chat-placeholder').textContent({ timeout: 5000 })) ?? '';
     expect(ending.toLowerCase()).not.toContain('error');
     expect(ending.toLowerCase()).not.toContain('peer_gone');
-    expect(ending).not.toMatch(/\d/);
+    expect(ending).not.toMatch(/\d/u);
 
     await expect(bob.locator('[data-testid="status"]')).toHaveAttribute(
       'data-state',

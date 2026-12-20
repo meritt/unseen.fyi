@@ -1,10 +1,10 @@
 import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
+import { isAllZero } from '@unseen/shared/crypto/x25519.ts';
 import type { Role } from '@unseen/shared/wire/role.ts';
 
 const NONCE_LENGTH = 12;
 const COUNTER_LE_OFFSET = 1;
 const RESERVED_OFFSET = 9;
-const RESERVED_LENGTH = 3;
 const MAX_COUNTER = 2n ** 64n - 1n;
 
 export type DirectionByte = 0x01 | 0x02;
@@ -38,12 +38,6 @@ export const parseNonce = (nonce: Bytes): NonceFields => {
   const view = new DataView(nonce.buffer, nonce.byteOffset, nonce.byteLength);
   const direction = view.getUint8(0);
   const counter = view.getBigUint64(COUNTER_LE_OFFSET, true);
-  let reservedAllZero = true;
-  for (let i = 0; i < RESERVED_LENGTH; i++) {
-    if (nonce[RESERVED_OFFSET + i] !== 0) {
-      reservedAllZero = false;
-      break;
-    }
-  }
+  const reservedAllZero = isAllZero(nonce.subarray(RESERVED_OFFSET));
   return { direction, counter, reservedAllZero };
 };

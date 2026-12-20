@@ -4,7 +4,8 @@
 *.log
 .worktrees/
 node_modules/
-plan/
+dist/
+docs/tasks/*
 test-results/
 playwright-report/
 perf-report.html

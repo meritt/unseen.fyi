@@ -10,19 +10,19 @@ describe('aadFor', () => {
   test('msg kind produces 11 bytes with utf8("unseen:v1:") prefix and 0x00 trailer', () => {
     const aad = aadFor(RELAY_KIND_MSG);
     expect(aad.byteLength).toBe(11);
-    expect(aad.subarray(0, 10)).toEqual(PREFIX);
+    expect(aad.subarray(0, 10)).toStrictEqual(PREFIX);
     expect(aad[10]).toBe(0x00);
   });
 
   test('chunk kind produces 11 bytes with utf8("unseen:v1:") prefix and 0x01 trailer', () => {
     const aad = aadFor(RELAY_KIND_CHUNK);
     expect(aad.byteLength).toBe(11);
-    expect(aad.subarray(0, 10)).toEqual(PREFIX);
+    expect(aad.subarray(0, 10)).toStrictEqual(PREFIX);
     expect(aad[10]).toBe(0x01);
   });
 
   test('msg and chunk AADs are byte-distinct', () => {
-    expect(aadFor(RELAY_KIND_MSG)).not.toEqual(aadFor(RELAY_KIND_CHUNK));
+    expect(aadFor(RELAY_KIND_MSG)).not.toStrictEqual(aadFor(RELAY_KIND_CHUNK));
   });
 
   test('consecutive calls return fresh allocations isolated from each other', () => {

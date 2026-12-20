@@ -1,5 +1,9 @@
 // Platform APIs absent from the configured TS lib (["ESNext","DOM"]):
-// OPFS synchronous access (worker-only), Trusted Types, File System Access save picker.
+// OPFS synchronous access (worker-only), Trusted Types, File System Access save picker, ariaNotify.
+
+interface Element {
+  ariaNotify?(announcement: string, options?: { priority?: 'high' | 'normal' }): void;
+}
 
 interface FileSystemSyncAccessHandle {
   read(buffer: AllowSharedBufferSource, options?: { at?: number }): number;
@@ -34,5 +38,4 @@ interface SaveFilePickerOptions {
 }
 
 declare var showSaveFilePicker:
-  | ((options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>)
-  | undefined;
+  ((options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>) | undefined;

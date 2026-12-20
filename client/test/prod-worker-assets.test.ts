@@ -82,8 +82,14 @@ test('no unrewritten source worker literal survives in the bundle', () => {
 });
 
 // root statics are copied outside the bundle graph; a dropped copy ships broken links with no build error
-test('prod build emits every root static asset (favicon, robots, sitemap, og-image)', () => {
-  for (const name of ['favicon.svg', 'robots.txt', 'sitemap.xml', 'og-image.png']) {
+test('prod build emits every root static asset', () => {
+  for (const name of [
+    'favicon.svg',
+    'apple-touch-icon.png',
+    'robots.txt',
+    'sitemap.xml',
+    'og-image.png',
+  ]) {
     expect(existsSync(path.join(dist, name)), `dist/${name} must be emitted`).toBe(true);
   }
 });

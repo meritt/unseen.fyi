@@ -33,6 +33,7 @@ test('receiver declines pending offer: sender sees cancelled bubble; receiver cl
         ).__unseenTest;
         return hook?.fileState?.transferActive?.value === null;
       },
+      undefined,
       { timeout: 5000 },
     );
 
@@ -47,6 +48,7 @@ test('receiver declines pending offer: sender sees cancelled bubble; receiver cl
         ).__unseenTest;
         return hook?.fileState?.incomingActive?.value === null;
       },
+      undefined,
       { timeout: 5000 },
     );
     await expect(bob.getByTestId('file-bubble-offer')).toHaveCount(0);

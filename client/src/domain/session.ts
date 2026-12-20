@@ -2,9 +2,9 @@ import { importAesGcmKey } from '@unseen/shared/crypto/aesgcm.ts';
 import { wrapSessionKey } from '@unseen/shared/crypto/aeskw.ts';
 import { deriveRoomKeys, type RoomKeys } from '@unseen/shared/crypto/derive-room-keys.ts';
 import {
-  type Bytes,
   base64urlDecode,
   base64urlEncode,
+  type Bytes,
   hexEncode,
 } from '@unseen/shared/crypto/encoding.ts';
 import { deriveRekeyedSessionKey, generateRekeyKeyPair } from '@unseen/shared/crypto/rekey.ts';
@@ -21,8 +21,8 @@ import {
 } from '@unseen/shared/wire/file-frame.ts';
 import type { HelloIntent } from '@unseen/shared/wire/intent.ts';
 import {
-  decodeRekeyDonePayload,
   decodeModeUpgradedPayload,
+  decodeRekeyDonePayload,
   decodeRekeyPubkeyPayload,
 } from '@unseen/shared/wire/mode-frame.ts';
 import type { Role } from '@unseen/shared/wire/role.ts';
@@ -35,7 +35,6 @@ import {
   removeSystemMessage,
 } from '../state/message-log.ts';
 import {
-  myRole,
   peerMode,
   reconnectAttemptAtMs,
   sessionMode,
@@ -58,12 +57,8 @@ import { claimRoom, type RoomClaim } from './duplicate-tab.ts';
 import { createFileReceiver, type FileReceiver } from './file-receive.ts';
 import { createFileSender, type FileSender } from './file-send.ts';
 import { incomingActive, resetFileStateOnTerminate, transferActive } from './file-state.ts';
-import {
-  completeHandshake,
-  generateLocalHandshake,
-  unwrapPeerPublicKey,
-  wrapLocalPublicKey,
-} from './handshake.ts';
+import { createHandshake, type Handshake } from './handshake.ts';
+import { createOutbox, type Outbox, type TextEnvelope } from './outbox.ts';
 import {
   registerSessionPasskey,
   resumeKeyExtractable,
@@ -72,8 +67,8 @@ import {
 } from './passkey.ts';
 import {
   type CounterMode,
-  type ReceiveState,
   decryptIncoming,
+  type ReceiveState,
   validateAndDecryptFrame,
 } from './receive.ts';
 import { allocateCounter, createSendSerializer, runRelaySendTask, type SendState } from './send.ts';
@@ -87,6 +82,12 @@ export const generateResumeId = (): string => {
 };
 
 const SAS_BYTE_LENGTH = 5;
+
+const TRANSIENT_REFUSALS: ReadonlySet<string> = new Set([
+  'ROOM_FULL',
+  'OVER_CAPACITY',
+  'RATE_LIMITED',
+]);
 
 declare const __UNSEEN_DEV__: boolean;
 
@@ -102,8 +103,6 @@ export type SessionDependencies = {
   readonly onSas?: (sasBytes: Bytes) => void;
 };
 
-type EphemeralPair = Awaited<ReturnType<typeof generateLocalHandshake>>;
-
 type ActiveContext = {
   readonly role: Role;
   sessionKey: CryptoKey;
@@ -114,15 +113,17 @@ type ActiveContext = {
   counterReserved: bigint;
   counterRecv: bigint;
   nextRecvMode: CounterMode;
+  readonly outbox: Outbox;
+  textsReceived: number;
 };
 
 type InternalState =
-  | { readonly kind: 'pre-active'; readonly keys: RoomKeys; ephemeral?: EphemeralPair }
+  | { readonly kind: 'pre-active'; readonly keys: RoomKeys; handshake?: Handshake }
   | { readonly kind: 'resuming'; readonly keys: RoomKeys; readonly active: ActiveContext }
   | { readonly kind: 'active'; readonly keys: RoomKeys; readonly active: ActiveContext };
 
 export type RunningSession = {
-  readonly send: (body: string) => Promise<void>;
+  readonly send: (body: string) => Promise<boolean>;
   readonly sendFile: (file: File) => Promise<void>;
   readonly cancelTransfer: () => void;
   readonly acceptFileOffer: () => Promise<void>;
@@ -161,11 +162,19 @@ const allocateSendCounter = (active: ActiveContext, kind: RelayKind): bigint => 
   return counter;
 };
 
+const isResumableLoad = (): boolean => {
+  const [entry] = performance.getEntriesByType('navigation');
+  return (
+    entry instanceof PerformanceNavigationTiming &&
+    (entry.type === 'reload' || entry.type === 'navigate')
+  );
+};
+
 export const startSession = async (deps: SessionDependencies): Promise<RunningSession> => {
   const clock: Clock = deps.clock ?? browserClock;
   const keys = await deriveRoomKeys(deps.secret);
   let stored = readStoredSession(keys.storageKey);
-  if (stored?.rekey_in_progress === true) {
+  if (stored !== undefined && (stored.rekey_in_progress === true || !isResumableLoad())) {
     clearStoredSession(keys.storageKey);
     stored = undefined;
   }
@@ -182,7 +191,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
   let connectionGen = 0;
   let reconnectTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
   let reconnectAttempt = 0;
-  let reconnectStartMs = 0;
+  let reconnectStartMs: number | undefined;
   let pendingResumeId: string | undefined;
   let rekeyInFlight = false;
   let pendingRekeyPair: { privateKey: CryptoKey; publicKeyRaw: Bytes } | undefined;
@@ -284,12 +293,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
   };
 
   const scheduleReconnect = (): void => {
-    const wasReconnecting =
-      sessionState.value === 'RECONNECTING' || sessionState.value === 'RESUMING';
-    if (!wasReconnecting) {
-      reconnectStartMs = performance.now();
-      reconnectAttempt = 0;
-    }
+    reconnectStartMs ??= performance.now();
     const elapsed = performance.now() - reconnectStartMs;
     const delay = nextReconnectDelayMs(reconnectAttempt, elapsed);
     if (delay === null) {
@@ -348,7 +352,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     internal = { kind: 'active', keys, active };
     sessionState.value = 'ACTIVE';
     reconnectAttempt = 0;
-    reconnectStartMs = 0;
+    reconnectStartMs = undefined;
     clearReconnectTimer();
     fileSender ??= createFileSender({
       sendEnvelope: async (envelope) => {
@@ -394,7 +398,17 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     });
   };
 
-  const handleEnvelopeMessage = (envelope: Extract<PlaintextEnvelope, { kind: 'msg' }>): void => {
+  const handleText = (active: ActiveContext, envelope: TextEnvelope): void => {
+    if (internal.kind === 'resuming') {
+      return;
+    }
+    active.textsReceived += 1;
+    try {
+      active.mirror?.setTextsReceived(active.textsReceived);
+    } catch {
+      terminate('storage_fail');
+      return;
+    }
     appendMessage({
       kind: 'chat',
       id: crypto.randomUUID(),
@@ -433,13 +447,44 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     );
   }
 
-  const sendFromActive = async (body: string): Promise<void> => {
+  const sendText = async (
+    active: ActiveContext,
+    plaintext: Bytes,
+    record?: () => void,
+  ): Promise<boolean> =>
+    await enqueueOutbound(
+      async () =>
+        await runRelaySendTask({
+          isTerminated,
+          getConnection: () => (sessionState.value === 'ACTIVE' ? requireConnection() : undefined),
+          terminate,
+          allocate: (kind) => {
+            record?.();
+            return allocateSendCounter(active, kind);
+          },
+          keys: active,
+          kind: RELAY_KIND_MSG,
+          plaintext,
+          encryptFailReason: 'encrypt_failed',
+        }),
+    );
+
+  const sendFromActive = async (body: string): Promise<boolean> => {
     if (internal.kind !== 'active') {
-      terminate('send_before_active');
-      return;
+      return false;
     }
-    const envelope: PlaintextEnvelope = { kind: 'msg', body, t: clock.nowIso() };
-    const ok = await sendEncoded(internal.active, envelope);
+    const { active } = internal;
+    const text: TextEnvelope = { kind: 'msg', body, t: clock.nowIso() };
+    let plaintext: Bytes;
+    try {
+      plaintext = encodeEnvelope(text);
+    } catch {
+      return false;
+    }
+    const ok = await sendText(active, plaintext, () => {
+      active.outbox.add(text);
+      active.mirror?.setTextsSent(active.outbox.total());
+    });
     if (ok) {
       appendMessage({
         kind: 'chat',
@@ -449,81 +494,100 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
         receivedAtIso: clock.nowIso(),
       });
     }
+    return ok;
+  };
+
+  const resendUndelivered = (active: ActiveContext, received: number): void => {
+    const settled = active.outbox.settle(received);
+    if (settled === undefined) {
+      terminate('resume_count_invalid');
+      return;
+    }
+    if (settled.lost) {
+      appendSystemMessage('texts_undelivered', clock.nowIso());
+      try {
+        active.mirror?.setTextsSent(active.outbox.total());
+      } catch {
+        terminate('storage_fail');
+        return;
+      }
+    }
+    for (const text of settled.undelivered) {
+      void sendText(active, encodeEnvelope(text));
+    }
   };
 
   const sendResumeProbe = async (active: ActiveContext): Promise<void> => {
     pendingResumeId = generateResumeId();
-    await sendEncoded(active, { kind: 'resume', _id: pendingResumeId });
+    await sendEncoded(active, {
+      kind: 'resume',
+      _id: pendingResumeId,
+      received: active.textsReceived,
+    });
   };
 
   const sendResumeAck = async (active: ActiveContext, peerId: string): Promise<void> => {
-    await sendEncoded(active, { kind: 'resume_ack', _id: peerId });
+    await sendEncoded(active, {
+      kind: 'resume_ack',
+      _id: peerId,
+      received: active.textsReceived,
+    });
   };
 
-  let ephemeralPromise: Promise<EphemeralPair> | undefined;
-  let localHandshakeSent = false;
-
-  const ensureEphemeral = async (): Promise<EphemeralPair | undefined> => {
-    ephemeralPromise ??= generateLocalHandshake();
-    const pair = await ephemeralPromise;
+  const requireHandshake = (): Handshake | undefined => {
     if (internal.kind !== 'pre-active') {
+      terminate('handshake_unexpected');
       return undefined;
     }
-    if (internal.ephemeral === undefined) {
-      internal = { kind: 'pre-active', keys, ephemeral: pair };
+    internal.handshake ??= createHandshake({
+      handshakeKey: keys.handshakeKey,
+      sasAnchor: keys.sasAnchor,
+      send: ({ nonce, ciphertext }) => {
+        requireConnection()?.send(encodeHandshake(nonce, ciphertext));
+      },
+    });
+    return internal.handshake;
+  };
+
+  const startHandshake = async (): Promise<void> => {
+    const handshake = requireHandshake();
+    if (handshake === undefined) {
+      return;
     }
-    return pair;
+    try {
+      await handshake.start();
+    } catch {
+      terminate('handshake_start_failed');
+      return;
+    }
+    if (sessionState.value === 'CONNECTING' || sessionState.value === 'WAITING_FOR_PEER') {
+      sessionState.value = 'HANDSHAKING';
+    }
   };
 
   const handleHandshakeFrame = async (nonce: Bytes, ciphertext: Bytes): Promise<void> => {
-    if (internal.kind !== 'pre-active') {
-      terminate('handshake_unexpected');
+    const handshake = requireHandshake();
+    if (handshake === undefined) {
       return;
     }
-    void sendLocalHandshake();
-    const myKeyPair = await ensureEphemeral();
-    if (myKeyPair === undefined) {
-      terminate('handshake_unexpected');
-      return;
-    }
-    let peerPublicKeyRaw: Bytes;
-    try {
-      peerPublicKeyRaw = await unwrapPeerPublicKey({
-        nonce,
-        ciphertext,
-        handshakeKey: keys.handshakeKey,
-      });
-    } catch {
-      terminate('handshake_decrypt_failed');
-      return;
-    }
+    void startHandshake();
     let material;
     try {
-      material = await completeHandshake({
-        myKeyPair,
-        peerPublicKeyRaw,
-        sasAnchor: keys.sasAnchor,
-        extractability: 'extractable',
-      });
+      material = await handshake.receive(nonce, ciphertext);
     } catch {
-      terminate('handshake_invariant_failed');
+      terminate('handshake_rejected');
+      return;
+    }
+    if (material === undefined || isTerminated()) {
       return;
     }
     if (material.sasBytes.length !== SAS_BYTE_LENGTH) {
       terminate('sas_length_invariant');
       return;
     }
-    if (isTerminated()) {
-      return;
-    }
     deps.onSas?.(material.sasBytes);
-    const role = myRole.value;
-    if (role === undefined) {
-      terminate('role_missing');
-      return;
-    }
     transitionToActive({
-      role,
+      role: material.role,
       sessionKey: material.sessionKey,
       clock,
       sasBytes: material.sasBytes,
@@ -531,35 +595,10 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       counterReserved: 0n,
       counterRecv: 0n,
       nextRecvMode: 'strict',
+      outbox: createOutbox(0),
+      textsReceived: 0,
     });
     appendSystemMessage('session_started', clock.nowIso());
-  };
-
-  const sendLocalHandshake = async (): Promise<void> => {
-    if (localHandshakeSent) {
-      return;
-    }
-    const connection = requireConnection();
-    if (connection === undefined || internal.kind !== 'pre-active') {
-      terminate('handshake_unexpected');
-      return;
-    }
-    localHandshakeSent = true;
-    const pair = await ensureEphemeral();
-    if (pair === undefined) {
-      return;
-    }
-    const wrapped = await wrapLocalPublicKey({
-      publicKeyRaw: pair.publicKeyRaw,
-      handshakeKey: keys.handshakeKey,
-    });
-    if (isTerminated()) {
-      return;
-    }
-    connection.send(encodeHandshake(wrapped.nonce, wrapped.ciphertext));
-    if (sessionState.value === 'CONNECTING' || sessionState.value === 'WAITING_FOR_PEER') {
-      sessionState.value = 'HANDSHAKING';
-    }
   };
 
   const routeFileCancel = (envelope: Extract<PlaintextEnvelope, { kind: 'file_cancel' }>): void => {
@@ -633,7 +672,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
 
     const { envelope } = result;
     if (envelope.kind === 'msg') {
-      handleEnvelopeMessage(envelope);
+      handleText(active, envelope);
       return;
     }
     if (envelope.kind === 'resume') {
@@ -647,6 +686,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       }
       sessionState.value = 'ACTIVE';
       appendSystemMessage('peer_reconnected', clock.nowIso());
+      resendUndelivered(active, envelope.received);
       return;
     }
     if (envelope.kind === 'resume_ack') {
@@ -660,6 +700,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       }
       pendingResumeId = undefined;
       transitionToActive(active);
+      resendUndelivered(active, envelope.received);
       return;
     }
     dispatchFileEnvelope(envelope);
@@ -676,8 +717,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     if (kind === RELAY_KIND_CHUNK) {
       try {
         await fileReceiver?.dispatchChunkFrame(nonce, ciphertext, mode);
-      } catch (err: unknown) {
-        const reason = err instanceof Error ? err.message : 'relay_chunk_dispatch_failed';
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : 'relay_chunk_dispatch_failed';
         terminate(reason);
       }
       return;
@@ -745,7 +786,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
   const onPeerJoined = (): void => {
     removeSystemMessage('waiting_for_peer');
     if (internal.kind === 'pre-active') {
-      void sendLocalHandshake();
+      void startHandshake();
       return;
     }
     if (sessionState.value === 'PEER_RECONNECTING') {
@@ -810,6 +851,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       k: base64urlEncode(wrapped),
       s: active.counterReserved.toString(),
       n: active.counterRecv.toString(),
+      o: active.outbox.total().toString(),
+      i: active.textsReceived.toString(),
       cid: base64urlEncode(new Uint8Array(credentialId)),
       sas: base64urlEncode(active.sasBytes),
       mode_phase: modePhase,
@@ -1041,7 +1084,6 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       return;
     }
     if (frame.type === 'ACK') {
-      myRole.value = frame.role;
       if (internal.kind === 'resuming') {
         void sendResumeProbe(internal.active);
         return;
@@ -1051,7 +1093,7 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
         appendSystemMessage('waiting_for_peer', clock.nowIso());
         return;
       }
-      void sendLocalHandshake();
+      void startHandshake();
       return;
     }
     if (frame.type === 'PEER_JOINED') {
@@ -1076,6 +1118,10 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
     }
     if (frame.code === 'ROOM_ALREADY_EXISTS' && intentTried === 'create') {
       reopenAsJoiner();
+      return;
+    }
+    if (TRANSIENT_REFUSALS.has(frame.code) && internal.kind === 'resuming') {
+      // the relay closes next, and onClose schedules the retry
       return;
     }
     terminate(`server_error_${frame.code.toLowerCase()}`);
@@ -1185,8 +1231,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       });
       resumedKey = r.sessionKey;
       resumedWrap = r.wrapKey;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : 'passkey_resume_failed';
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : 'passkey_resume_failed';
       if (reason === 'passkey_resume_get_rejected' && !terminated) {
         sessionState.value = 'RESUME_LOCKED';
         return 'locked';
@@ -1211,7 +1257,6 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
       }
     }
     const role = decodeRole(storedRecord.r);
-    myRole.value = role;
     try {
       credentialIdForCleanup = base64urlDecode(storedRecord.cid).buffer;
     } catch {
@@ -1242,6 +1287,8 @@ export const startSession = async (deps: SessionDependencies): Promise<RunningSe
         counterReserved: storedReserved,
         counterRecv: BigInt(storedRecord.n),
         nextRecvMode: 'first-gap-allowed',
+        outbox: createOutbox(Number(storedRecord.o)),
+        textsReceived: Number(storedRecord.i),
       },
     };
     openWith('resume');

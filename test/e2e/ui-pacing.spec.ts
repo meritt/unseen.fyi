@@ -1,28 +1,6 @@
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-const closeAll = async (...contexts: readonly BrowserContext[]): Promise<void> => {
-  await Promise.all(contexts.map(async (ctx) => await ctx.close()));
-};
-
-const waitForActive = async (page: Page): Promise<void> => {
-  await expect(page.locator('[data-testid="status"]')).toHaveAttribute('data-state', 'ACTIVE', {
-    timeout: 10_000,
-  });
-};
-
-const goActive = async (browser: Browser) => {
-  const aliceContext = await browser.newContext();
-  const bobContext = await browser.newContext();
-  const alice = await aliceContext.newPage();
-  const bob = await bobContext.newPage();
-  await alice.goto('/');
-  await alice.getByTestId('create-room').click();
-  await alice.waitForURL(/\/r402#[\w-]{43}$/u);
-  await bob.goto(alice.url());
-  await waitForActive(alice);
-  await waitForActive(bob);
-  return { aliceContext, bobContext, alice, bob };
-};
+import { closeAll, openActiveRoom } from './fixtures/file-helpers.ts';
 
 const feedIsScrollable = (): boolean => {
   const feed = document.querySelector('[data-testid="messages"]');
@@ -39,7 +17,7 @@ const feedIsAwayFromBottom = (): boolean => {
 test('render-pacing-burst: 60 synthetic peer messages coalesce into a small number of renders', async ({
   browser,
 }) => {
-  const { aliceContext, bobContext, bob } = await goActive(browser);
+  const { aliceContext, bobContext, bob } = await openActiveRoom(browser);
   try {
     const result = await bob.evaluate(async () => {
       const hook = (
@@ -78,7 +56,7 @@ test('render-pacing-burst: 60 synthetic peer messages coalesce into a small numb
 test('dom-cap-prune: 600 synthetic peer messages prune to 500 with the "earlier removed" indicator', async ({
   browser,
 }) => {
-  const { aliceContext, bobContext, bob } = await goActive(browser);
+  const { aliceContext, bobContext, bob } = await openActiveRoom(browser);
   try {
     await bob.evaluate(async () => {
       const hook = (
@@ -114,7 +92,7 @@ test('dom-cap-prune: 600 synthetic peer messages prune to 500 with the "earlier 
 test('auto-scroll-detach: scrolling up while messages flow shows the "new messages" badge', async ({
   browser,
 }) => {
-  const { aliceContext, bobContext, bob } = await goActive(browser);
+  const { aliceContext, bobContext, bob } = await openActiveRoom(browser);
   try {
     await bob.evaluate(async () => {
       const hook = (

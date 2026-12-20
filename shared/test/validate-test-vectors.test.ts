@@ -11,6 +11,7 @@ import {
   createPublicKey,
   diffieHellman,
   hkdfSync,
+  type KeyObject,
 } from 'node:crypto';
 
 import fileVectorsFile from '../src/protocol/test-vectors-file-v1.json' with { type: 'json' };
@@ -30,11 +31,11 @@ const hkdf = (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, len: number):
 
 const PKCS8 = HX('302e020100300506032b656e04220420');
 const SPKI = HX('302a300506032b656e032100');
-const privOf = (h: string) =>
+const privOf = (h: string): KeyObject =>
   createPrivateKey({ key: Buffer.concat([PKCS8, HX(h)]), format: 'der', type: 'pkcs8' });
 const pubFromPriv = (h: string): string => {
   const spki = createPublicKey(privOf(h)).export({ format: 'der', type: 'spki' });
-  return hx(spki.subarray(spki.length - 32));
+  return hx(spki.subarray(-32));
 };
 const ecdh = (privH: string, pubH: string): string =>
   hx(
@@ -132,7 +133,7 @@ describe('independent oracle — V3/V4 session_key + SAS', () => {
   test('SAS bytes and emoji indices', () => {
     const sas = hkdf(sessionKey, sasAnchor, u8('unseen:v1:sas'), 5);
     expect(hx(sas)).toBe(V.v4_sas_bytes.sas_bytes_hex);
-    expect([...sas]).toEqual([...V.v4_sas_bytes.sas_emoji_indices]);
+    expect([...sas]).toStrictEqual([...V.v4_sas_bytes.sas_emoji_indices]);
   });
 });
 
@@ -163,7 +164,7 @@ describe('independent oracle — V5/V6 message AEAD + wire frame', () => {
       ct,
     ]);
     expect(hx(frame)).toBe(V.v6_wire_format.full_frame_hex);
-    expect(frame.length).toBe(V.v6_wire_format.full_frame_length_bytes);
+    expect(frame).toHaveLength(V.v6_wire_format.full_frame_length_bytes);
   });
 });
 

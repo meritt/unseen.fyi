@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { en } from '../src/i18n/en.ts';
 import { lang, t } from '../src/i18n/lang.ts';
 import { ru } from '../src/i18n/ru.ts';
-import { sasEntryForByte, sasNameForByte, SAS_POOL_SIZE } from '../src/i18n/sas-emoji.ts';
+import { SAS_POOL_SIZE, sasEntryForByte, sasNameForByte } from '../src/i18n/sas-emoji.ts';
 
 const collectKeys = (obj: unknown, prefix: string, acc: Set<string>): void => {
   if (obj === null || typeof obj !== 'object') {
@@ -51,7 +51,7 @@ describe('t() dictionary lookup', () => {
     };
     try {
       expect(t('does.not.exist')).toBe('does.not.exist');
-      expect(calls.length).toBe(1);
+      expect(calls).toHaveLength(1);
     } finally {
       globalThis.console.warn = original;
     }
@@ -65,7 +65,7 @@ describe('i18n dict shape', () => {
     collectKeys(en, '', enKeys);
     collectKeys(ru, '', ruKeys);
     const missingInRu = [...enKeys].filter((k) => !ruKeys.has(k));
-    expect(missingInRu).toEqual([]);
+    expect(missingInRu).toStrictEqual([]);
   });
 
   test('EN file transfer keys present', () => {
@@ -80,7 +80,7 @@ describe('i18n dict shape', () => {
 describe('SAS emoji pool', () => {
   test('pool has 256 entries with sequential bytes', () => {
     expect(SAS_POOL_SIZE).toBe(256);
-    for (let i = 0; i < SAS_POOL_SIZE; i++) {
+    for (let i = 0; i < SAS_POOL_SIZE; i += 1) {
       const entry = sasEntryForByte(i);
       expect(entry.byte).toBe(i);
       expect(entry.emoji.length).toBeGreaterThan(0);

@@ -68,7 +68,7 @@ export type AttachmentRecord =
       readonly size: number;
     };
 
-export const attachmentMap: Map<string, AttachmentRecord> = new Map();
+export const attachmentMap = new Map<string, AttachmentRecord>();
 
 export const attachmentChanged: Signal<number> = new Signal<number>(0);
 
@@ -76,7 +76,7 @@ export const notifyAttachmentChanged = (): void => {
   attachmentChanged.value += 1;
 };
 
-export const blobUrlRegistry: Set<string> = new Set();
+export const blobUrlRegistry = new Set<string>();
 
 export const sessionReceivedBytes: Signal<number> = new Signal<number>(0);
 

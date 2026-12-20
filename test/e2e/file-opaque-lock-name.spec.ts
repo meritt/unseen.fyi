@@ -42,6 +42,7 @@ test('navigator.locks.request is invoked with opaque names; no branded substring
         ).__unseenTest;
         return hook?.fileState?.fileTransferReady?.value === true;
       },
+      undefined,
       { timeout: 10_000 },
     );
     const captured = await page.evaluate(

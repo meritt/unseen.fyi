@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { OPFS_LOCK_NAME, deriveOpaqueDirName } from '../src/storage/opfs-transfers.ts';
+import { deriveOpaqueDirName, OPFS_LOCK_NAME } from '../src/storage/opfs-transfers.ts';
 
 const OPAQUE_NAME_RE = /^[A-Za-z0-9_-]{11}$/u;
 
@@ -10,7 +10,7 @@ const zeroSecret = (): Uint8Array<ArrayBuffer> => new Uint8Array(32);
 
 const sequentialSecret = (): Uint8Array<ArrayBuffer> => {
   const out = new Uint8Array(32);
-  for (let i = 0; i < out.length; i++) {
+  for (let i = 0; i < out.length; i += 1) {
     out[i] = i;
   }
   return out;
@@ -61,12 +61,12 @@ describe('deriveOpaqueDirName', () => {
     }
   });
 
-  test('rejects roomSecret shorter than 32 bytes', () => {
-    expect(deriveOpaqueDirName(new Uint8Array(31))).rejects.toThrow(/32 bytes/u);
+  test('rejects roomSecret shorter than 32 bytes', async () => {
+    await expect(deriveOpaqueDirName(new Uint8Array(31))).rejects.toThrow(/32 bytes/u);
   });
 
-  test('rejects roomSecret longer than 32 bytes', () => {
-    expect(deriveOpaqueDirName(new Uint8Array(33))).rejects.toThrow(/32 bytes/u);
+  test('rejects roomSecret longer than 32 bytes', async () => {
+    await expect(deriveOpaqueDirName(new Uint8Array(33))).rejects.toThrow(/32 bytes/u);
   });
 });
 

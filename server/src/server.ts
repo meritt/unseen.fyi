@@ -34,15 +34,11 @@ const closeWithDeadline = async (
   closing: ReadonlyArray<Promise<void> | undefined>,
 ): Promise<void> => {
   const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
-  const timer = setTimeout(resolve.bind(null, undefined), SHUTDOWN_DEADLINE_MS);
-  try {
-    await Promise.race([
-      Promise.allSettled(closing.filter((pending) => pending !== undefined)),
-      deadline,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  using _timer = setTimeout(resolve.bind(null, undefined), SHUTDOWN_DEADLINE_MS);
+  await Promise.race([
+    Promise.allSettled(closing.filter((pending) => pending !== undefined)),
+    deadline,
+  ]);
 };
 
 const internalErrorResponse = (): Response => {
@@ -118,6 +114,7 @@ export const startServer = (config: Config): StartedServer => {
       sendPings: false,
       open: handlers.open,
       message: handlers.message,
+      drain: handlers.drain,
       close: handlers.close,
     },
   });

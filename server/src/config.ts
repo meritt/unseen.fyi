@@ -25,6 +25,7 @@ export type Config = {
   readonly gracePeriodMs: number;
   readonly sweepIntervalMs: number;
   readonly keepaliveIntervalMs: number;
+  readonly peerStallMs: number;
   readonly maxConnections: number;
 };
 
@@ -33,6 +34,7 @@ const DEFAULT_HOST = '0.0.0.0';
 const DEFAULT_METRICS_BIND = '127.0.0.1';
 const DEFAULT_METRICS_PORT = 9101;
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 20_000;
+const DEFAULT_PEER_STALL_MS = 120_000;
 const DEFAULT_MAX_CONNECTIONS = 256;
 const DEFAULT_CLIENT_DIST_DIR = path.resolve(import.meta.dir, '../../client/dist');
 
@@ -148,6 +150,7 @@ export const loadConfig = (): Config => {
       DEFAULT_KEEPALIVE_INTERVAL_MS,
       INTERVAL,
     ),
+    peerStallMs: envNumber('UNSEEN_PEER_STALL_MS', DEFAULT_PEER_STALL_MS, INTERVAL),
     maxConnections: envNumber('UNSEEN_MAX_CONNECTIONS', DEFAULT_MAX_CONNECTIONS, POSITIVE_INTEGER),
   };
 };

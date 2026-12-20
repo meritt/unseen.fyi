@@ -36,7 +36,7 @@ describe('AAD binding — kind byte is type-confusion immune', () => {
 
     const ciphertext = await aesGcmEncrypt({ key, nonce, aad, plaintext });
     const recovered = await aesGcmDecrypt({ key, nonce, aad, ciphertext });
-    expect(recovered).toEqual(plaintext);
+    expect(recovered).toStrictEqual(plaintext);
   });
 
   test('encrypt under aadFor(MSG), decrypt under aadFor(CHUNK) fails authentication', async () => {

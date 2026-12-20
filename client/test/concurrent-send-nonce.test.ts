@@ -115,12 +115,12 @@ describe('outbound serialization preserves wire order', () => {
     const state = await freshState();
     const enqueue = createSendSerializer();
     const emitted = await emitInOrder(state, (task) => enqueue(task));
-    expect(emitted).toEqual(ascending);
+    expect(emitted).toStrictEqual(ascending);
   });
 
   test('without the serializer, inverted latency reorders the wire (the H-A bug class)', async () => {
     const state = await freshState();
     const emitted = await emitInOrder(state, (task) => task());
-    expect(emitted).not.toEqual(ascending);
+    expect(emitted).not.toStrictEqual(ascending);
   });
 });

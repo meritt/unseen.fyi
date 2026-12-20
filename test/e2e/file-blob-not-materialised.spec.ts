@@ -48,6 +48,7 @@ test('Download path does not call Blob.prototype.arrayBuffer', async ({ browser 
           typeof state.currentOpaqueDir?.value === 'string'
         );
       },
+      undefined,
       { timeout: 10_000 },
     );
     await alice.waitForFunction(
@@ -59,6 +60,7 @@ test('Download path does not call Blob.prototype.arrayBuffer', async ({ browser 
         ).__unseenTest;
         return hook?.fileState?.fileTransferReady?.value === true;
       },
+      undefined,
       { timeout: 10_000 },
     );
 

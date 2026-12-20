@@ -1,28 +1,6 @@
-import { deflateSync } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-const toUnsigned = (n: number): number => (n < 0 ? n + 0x1_00_00_00_00 : n);
-
-const CRC_TABLE: readonly number[] = (() => {
-  const table: number[] = [];
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) {
-      c = (c & 1) === 1 ? 0xed_b8_83_20 ^ (c >>> 1) : c >>> 1;
-    }
-    table.push(toUnsigned(c));
-  }
-  return table;
-})();
-
-const crc32 = (buf: Buffer): number => {
-  let c = 0xff_ff_ff_ff;
-  for (let i = 0; i < buf.length; i += 1) {
-    c = (CRC_TABLE[(c ^ (buf[i] ?? 0)) & 0xff] ?? 0) ^ (c >>> 8);
-  }
-  return toUnsigned(c ^ 0xff_ff_ff_ff);
-};
 
 const chunk = (type: string, data: Buffer): Buffer => {
   const len = Buffer.alloc(4);

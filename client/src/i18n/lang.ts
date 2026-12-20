@@ -1,12 +1,11 @@
 import { Signal } from '../state/signal.ts';
+import { type Lang, readPreferences, writePreferences } from '../storage/preferences.ts';
 import { type Dict, en } from './en.ts';
 import { ru } from './ru.ts';
 
-export type Lang = 'en' | 'ru';
+export type { Lang } from '../storage/preferences.ts';
 
 const dicts: Record<Lang, Dict> = { en, ru };
-
-export const LANG_STORAGE_KEY = 'c7XmK9-bN4q';
 
 type Nav = { readonly languages?: readonly string[]; readonly language?: string };
 
@@ -39,29 +38,13 @@ const detectInitialLang = (): Lang => {
   return 'en';
 };
 
-const readStoredLang = (): Lang | undefined => {
-  try {
-    const raw = globalThis.localStorage.getItem(LANG_STORAGE_KEY);
-    if (raw === 'en' || raw === 'ru') {
-      return raw;
-    }
-  } catch {}
-  return undefined;
-};
-
-const writeStoredLang = (value: Lang): void => {
-  try {
-    globalThis.localStorage.setItem(LANG_STORAGE_KEY, value);
-  } catch {}
-};
-
-export const lang = new Signal<Lang>(readStoredLang() ?? detectInitialLang());
+export const lang = new Signal<Lang>(readPreferences().lang ?? detectInitialLang());
 
 lang.subscribe(() => {
-  writeStoredLang(lang.value);
+  writePreferences({ lang: lang.value });
 });
 
-const isRecord = (value: unknown): value is { readonly [k: string]: unknown } =>
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object';
 
 const readField = (host: unknown, name: string): unknown => {
@@ -90,5 +73,3 @@ export const t = (key: string, vars: Readonly<Record<string, string | number>> =
   }
   return value.replaceAll(/\{(?<name>\w+)\}/gu, (_, name: string) => String(vars[name] ?? ''));
 };
-
-export type { Dict };

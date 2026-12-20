@@ -5,14 +5,14 @@ import { releaseStamp } from '../src/version.ts';
 describe('releaseStamp — present release', () => {
   test('40-hex SHA yields 7-char short and full commit URL', () => {
     const sha = '033406ec0ffee1234567890abcdef0123456789a';
-    expect(releaseStamp(sha)).toEqual({
+    expect(releaseStamp(sha)).toStrictEqual({
       shortSha: '033406e',
       commitUrl: `https://github.com/meritt/unseen.fyi/commit/${sha}`,
     });
   });
 
   test('already-short 7-hex SHA is accepted verbatim', () => {
-    expect(releaseStamp('033406e')).toEqual({
+    expect(releaseStamp('033406e')).toStrictEqual({
       shortSha: '033406e',
       commitUrl: 'https://github.com/meritt/unseen.fyi/commit/033406e',
     });

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Bytes } from '../src/crypto/encoding.ts';
 import {
   AAD_HANDSHAKE,
+  AAD_HANDSHAKE_COMMIT,
   HKDF_INFO_HANDSHAKE,
   HKDF_INFO_LOCK,
   HKDF_INFO_PRF_SALT,
@@ -49,7 +50,7 @@ describe('msg types', () => {
       MSG_PEER_LEFT,
       MSG_ERROR,
     ];
-    expect(codes).toEqual([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
+    expect(codes).toStrictEqual([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
   });
 });
 
@@ -138,19 +139,20 @@ describe('error codes', () => {
 
 describe('hkdf info strings', () => {
   test('all carry the v1 prefix and exact UTF-8 bytes', () => {
-    expect(HKDF_INFO_ROOM_ID).toEqual(utf8('unseen:v1:roomId'));
-    expect(HKDF_INFO_HANDSHAKE).toEqual(utf8('unseen:v1:handshake'));
-    expect(HKDF_INFO_SAS_ANCHOR).toEqual(utf8('unseen:v1:sas-anchor'));
-    expect(HKDF_INFO_STORAGE).toEqual(utf8('unseen:v1:storage'));
-    expect(HKDF_INFO_LOCK).toEqual(utf8('unseen:v1:lock'));
-    expect(HKDF_INFO_PRF_SALT).toEqual(utf8('unseen:v1:prf-salt'));
-    expect(HKDF_INFO_WRAP_PREFIX).toEqual(utf8('unseen:v1:wrap'));
-    expect(HKDF_INFO_SESSION_KEY_PREFIX).toEqual(utf8('unseen:v1:session-key'));
-    expect(HKDF_INFO_SAS).toEqual(utf8('unseen:v1:sas'));
+    expect(HKDF_INFO_ROOM_ID).toStrictEqual(utf8('unseen:v1:roomId'));
+    expect(HKDF_INFO_HANDSHAKE).toStrictEqual(utf8('unseen:v1:handshake'));
+    expect(HKDF_INFO_SAS_ANCHOR).toStrictEqual(utf8('unseen:v1:sas-anchor'));
+    expect(HKDF_INFO_STORAGE).toStrictEqual(utf8('unseen:v1:storage'));
+    expect(HKDF_INFO_LOCK).toStrictEqual(utf8('unseen:v1:lock'));
+    expect(HKDF_INFO_PRF_SALT).toStrictEqual(utf8('unseen:v1:prf-salt'));
+    expect(HKDF_INFO_WRAP_PREFIX).toStrictEqual(utf8('unseen:v1:wrap'));
+    expect(HKDF_INFO_SESSION_KEY_PREFIX).toStrictEqual(utf8('unseen:v1:session-key'));
+    expect(HKDF_INFO_SAS).toStrictEqual(utf8('unseen:v1:sas'));
   });
 
   test('AEAD additionalData markers are UTF-8 bytes', () => {
-    expect(AAD_HANDSHAKE).toEqual(utf8('unseen:v1:handshake'));
+    expect(AAD_HANDSHAKE).toStrictEqual(utf8('unseen:v1:handshake'));
+    expect(AAD_HANDSHAKE_COMMIT).toStrictEqual(utf8('unseen:v1:handshake-commit'));
   });
 
   test('wrap prefix is 14 bytes (the count the protocol relies on)', () => {

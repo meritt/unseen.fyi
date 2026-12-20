@@ -42,14 +42,6 @@ const compress = (
   );
 };
 
-const hexDigest = (bytes: Uint8Array<ArrayBuffer>): string => {
-  let out = '';
-  for (const byte of bytes) {
-    out += byte.toString(16).padStart(2, '0');
-  }
-  return out;
-};
-
 const computeEtag = async (
   file: ReturnType<typeof Bun.file>,
   filePath: string,
@@ -58,9 +50,7 @@ const computeEtag = async (
   if (cached !== undefined) {
     return cached;
   }
-  const raw = await file.bytes();
-  const digest = await crypto.subtle.digest('SHA-256', raw);
-  const etag = `W/"${hexDigest(new Uint8Array(digest))}"`;
+  const etag = `W/"${Bun.CryptoHasher.hash('sha256', await file.bytes(), 'hex')}"`;
   etagCache.set(filePath, etag);
   return etag;
 };
@@ -86,6 +76,7 @@ const SPA_ROUTES: ReadonlyMap<string, string> = new Map([
 const STATIC_ALLOWLIST: readonly RegExp[] = [
   /^\/assets\/[A-Za-z0-9._-]+\.(?:js|css|woff2|svg|png|webp|avif|ico)$/u,
   /^\/favicon\.svg$/u,
+  /^\/apple-touch-icon\.png$/u,
   /^\/robots\.txt$/u,
   /^\/sitemap\.xml$/u,
   /^\/og-image\.png$/u,

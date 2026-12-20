@@ -2,9 +2,11 @@ import { html, LitElement, nothing } from 'lit';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 import { UNSEEN_LOGO_VIEW_BOX } from '../assets/unseen-logo-meta.ts';
+import { UNSEEN_LOGO_COMPACT } from '../assets/unseen-svg-source.ts';
 import { lang, t } from '../i18n/lang.ts';
 import { sessionMode, sessionState } from '../state/session-state.ts';
 import './mode-status-badge.ts';
+import './theme-toggle.ts';
 import './upgrade-button.ts';
 
 export class ChatHeader extends LitElement {
@@ -15,7 +17,6 @@ export class ChatHeader extends LitElement {
   declare prfCapable: boolean;
 
   #subs?: AbortController;
-  #logoSvgInner: string | undefined;
 
   constructor() {
     super();
@@ -33,18 +34,11 @@ export class ChatHeader extends LitElement {
     lang.subscribe(() => this.requestUpdate(), { signal });
     sessionState.subscribe(() => this.requestUpdate(), { signal });
     sessionMode.subscribe(() => this.requestUpdate(), { signal });
-    void this.#loadLogo();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#subs?.abort();
-  }
-
-  async #loadLogo(): Promise<void> {
-    const mod = await import('../assets/unseen-svg-source.ts');
-    this.#logoSvgInner = mod.extractInnerContent(mod.UNSEEN_SVG_SOURCE);
-    this.requestUpdate();
   }
 
   readonly #onBrandClick = (event: Event): void => {
@@ -69,14 +63,16 @@ export class ChatHeader extends LitElement {
           <svg
             viewBox=${UNSEEN_LOGO_VIEW_BOX}
             class="chat-header__brand-svg"
+            preserveAspectRatio="xMinYMid slice"
             role="img"
             aria-label=${t('landing.title')}
           >
-            ${this.#logoSvgInner === undefined ? nothing : unsafeSVG(this.#logoSvgInner)}
+            ${unsafeSVG(UNSEEN_LOGO_COMPACT)}
           </svg>
         </a>
         ${showUpgrade ? html`<upgrade-button></upgrade-button>` : nothing}
         ${showStatus ? html`<mode-status-badge></mode-status-badge>` : nothing}
+        <theme-toggle></theme-toggle>
       </header>
     `;
   }

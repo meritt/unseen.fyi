@@ -5,6 +5,7 @@ export type SystemEventKind =
   | 'session_started'
   | 'peer_disconnected'
   | 'peer_reconnected'
+  | 'texts_undelivered'
   | 'session_ended'
   | 'duplicate_tab_blocked'
   | 'mode_downgraded_to_ram'

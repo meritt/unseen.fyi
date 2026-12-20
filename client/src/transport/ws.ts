@@ -9,9 +9,7 @@ export type ConnectionHandlers = {
 };
 
 export type ProtocolError =
-  | 'invalid_wire_type_text'
-  | 'invalid_wire_type_not_arraybuffer'
-  | 'invalid_frame';
+  'invalid_wire_type_text' | 'invalid_wire_type_not_arraybuffer' | 'invalid_frame';
 
 export type Connection = {
   readonly socket: WebSocket;

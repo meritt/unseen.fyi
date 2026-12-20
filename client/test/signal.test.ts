@@ -11,15 +11,16 @@ describe('Signal', () => {
     signal.value = 2;
     unsubscribe();
     signal.value = 3;
-    expect(seen).toEqual([1, 2]);
+    expect(seen).toStrictEqual([1, 2]);
   });
 
   test('suppresses notifications when the value is Object.is-equal', () => {
-    const signal = new Signal({ a: 1 });
+    const value = { a: 1 };
+    const signal = new Signal(value);
     const seen: number[] = [];
     signal.subscribe(() => seen.push(1));
-    signal.value = signal.value;
-    expect(seen).toEqual([]);
+    signal.value = value;
+    expect(seen).toStrictEqual([]);
   });
 
   test('stops notifying after the AbortSignal aborts', () => {
@@ -30,6 +31,6 @@ describe('Signal', () => {
     signal.value = 1;
     controller.abort();
     signal.value = 2;
-    expect(seen).toEqual([1]);
+    expect(seen).toStrictEqual([1]);
   });
 });

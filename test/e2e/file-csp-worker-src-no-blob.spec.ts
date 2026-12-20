@@ -4,7 +4,7 @@ import { useProdDist } from './fixtures/prod-dist.ts';
 
 test.describe.configure({ mode: 'serial' });
 
-const prodDist = useProdDist('CSP spec runs once on Chromium');
+const prodDist = useProdDist();
 
 test('CSP locks worker-src to self with no blob: / data: / wildcard escapes', async ({
   browserName,

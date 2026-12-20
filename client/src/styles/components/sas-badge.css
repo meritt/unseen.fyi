@@ -6,13 +6,29 @@
 
 .sas-badge__figure {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: center;
   min-inline-size: 2.5rem;
   max-inline-size: 4.5rem;
   margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sas-badge__figure {
+    transition:
+      opacity var(--transition-fast),
+      transform var(--transition-fast);
+    transition-delay: calc((sibling-index() - 1) * 60ms);
+  }
+
+  @starting-style {
+    .sas-badge__figure {
+      opacity: 0%;
+      transform: translateY(4px);
+    }
+  }
 }
 
 .sas-badge__emoji {
@@ -21,7 +37,7 @@
 }
 
 .sas-badge__caption {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   line-height: 1.2;
   letter-spacing: 0.02em;
   text-align: center;
@@ -29,7 +45,7 @@
   text-box: trim-both cap alphabetic;
   overflow-wrap: anywhere;
   hyphens: auto;
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 
 @container chat (width <= 480px) {
@@ -38,7 +54,7 @@
   }
 
   .sas-badge__figure {
-    min-inline-size: 2rem;
+    min-inline-size: 1.5rem;
     max-inline-size: 2.5rem;
   }
 

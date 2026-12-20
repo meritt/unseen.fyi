@@ -42,7 +42,7 @@ describe('persist-AHEAD atomicity', () => {
     expect(state.counterCommitted).toBe(1n);
     expect(state.counterReserved).toBe(64n);
 
-    for (let i = 0n; i < 63n; i++) {
+    for (let i = 0n; i < 63n; i += 1n) {
       allocateCounter(state, RELAY_KIND_CHUNK);
     }
     expect(state.counterCommitted).toBe(64n);

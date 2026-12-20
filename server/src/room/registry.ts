@@ -16,9 +16,6 @@ export type Room = {
 export type AddPeerResult = 'initiator' | 'joiner' | 'full';
 export type RemoveResult = 'half_open' | 'closed';
 
-export const hasFreeSlot = (room: Room): boolean =>
-  room.initiator === undefined || room.joiner === undefined;
-
 export const addPeer = (room: Room, ws: ServerWebSocket<ConnectionData>): AddPeerResult => {
   if (room.initiator === undefined) {
     room.initiator = ws;

@@ -9,6 +9,7 @@ export type ConnectionData = {
   ip: string;
   admitted: boolean;
   helloTimer: ReturnType<typeof setTimeout> | undefined;
+  stallTimer: ReturnType<typeof setTimeout> | undefined;
   relayBucket: RelayBucket;
   handshakeForwards: number;
 };

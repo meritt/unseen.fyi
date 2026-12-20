@@ -1,25 +1,36 @@
 :root {
-  --bg: #efeee9;
-  --bg-elevated: oklch(98.5% 0.003 82);
-  --fg: #161616;
-  --fg-muted: oklch(42% 0 0);
-  --fg-faint: oklch(45% 0 0);
+  --bg: light-dark(#ededed, #181818);
+  --bg-elevated: light-dark(#fafafa, #232323);
+  --fg: light-dark(#222222, #e4e4e4);
+  --fg-muted: light-dark(#5c5c5c, #a9a9a9);
 
-  --accent: #1f6d54;
-  --accent-fg: #ffffff;
-  --accent-soft: oklch(94% 0.03 165);
-  --accent-strong: color-mix(in oklch, var(--accent) 65%, #000000);
+  --accent: light-dark(#1f5959, #4fa98b);
+  --accent-fg: light-dark(#fafafa, #0f1817);
+  --accent-soft: light-dark(#dcebe8, #1f3d39);
+  --accent-strong: light-dark(#174646, #66bb9e);
 
-  --danger: #a13f33;
-  --danger-soft: oklch(94% 0.04 30);
-  --danger-strong: color-mix(in oklch, var(--danger) 65%, #000000);
+  --link: light-dark(#00756c, #2fc498);
+  --link-strong: light-dark(#004f49, #74e0c0);
 
-  --surface-disabled: oklch(87% 0 0);
-  --fg-disabled: oklch(46% 0 0);
+  --danger: light-dark(#b0410f, #f78a50);
+  --danger-soft: light-dark(#fbe3d6, #40291d);
+  --danger-fill: light-dark(#f5793a, #f0743a);
+  --danger-fill-strong: light-dark(#f88d55, #f68c58);
+  --danger-fg: light-dark(#1c1410, #17110e);
 
-  --border: oklch(90% 0.008 80);
-  --border-strong: oklch(82% 0.012 80);
+  --spark-teal: light-dark(oklch(74% 0.19 196), oklch(82% 0.16 170));
+  --spark-yellow: light-dark(oklch(85% 0.185 92), oklch(90% 0.18 95));
+  --spark-blue: light-dark(oklch(72% 0.17 235), oklch(78% 0.14 235));
+  --spark-red: light-dark(oklch(64% 0.25 23), oklch(70% 0.22 22));
 
+  --surface-code: light-dark(#eaeaea, #323232);
+  --surface-disabled: light-dark(#dadada, #313131);
+  --fg-disabled: light-dark(#767676, #8b8b8b);
+
+  --border: light-dark(#dedede, #363636);
+  --border-strong: light-dark(#bcbcbc, #585858);
+
+  --radius-xs: 4px;
   --radius-sm: 8px;
   --radius-md: 14px;
   --radius-lg: 20px;
@@ -34,9 +45,18 @@
   --space-8: 2rem;
   --space-10: 2.5rem;
 
+  --control-xs: 2rem;
+  --control-sm: 2.25rem;
+  --control-md: 2.75rem;
+  --control-lg: 3.25rem;
+
+  --icon-sm: 1rem;
+  --icon-md: 1.125rem;
+
   --font-sans: system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", "Menlo", "Consolas", "DejaVu Sans Mono", monospace;
 
+  --text-2xs: 0.625rem;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1.0625rem;
@@ -46,10 +66,53 @@
   --line-snug: 1.45;
   --line-normal: 1.55;
 
-  --shadow-card: 0 1px 2px oklch(50% 0.01 260 / 4%), 0 8px 24px oklch(50% 0.01 260 / 6%);
+  --shadow-card:
+    0 1px 2px light-dark(oklch(50% 0.01 260 / 4%), oklch(0% 0 0 / 30%)),
+    0 8px 24px light-dark(oklch(50% 0.01 260 / 6%), oklch(0% 0 0 / 25%));
+  --shadow-raised:
+    0 1px 2px light-dark(oklch(25% 0.05 165 / 25%), oklch(0% 0 0 / 50%)),
+    0 8px 20px light-dark(oklch(25% 0.05 165 / 18%), oklch(0% 0 0 / 40%));
 
   --transition-fast: 0.14s ease-out;
   --transition-press: 0.08s ease-out;
+  --transition-spring: 0.5s
+    linear(
+      0,
+      0.009,
+      0.035 2.1%,
+      0.141,
+      0.281 6.7%,
+      0.723 12.9%,
+      0.938 16.7%,
+      1.017,
+      1.077,
+      1.121,
+      1.149 24.3%,
+      1.159,
+      1.163,
+      1.161,
+      1.154 29.9%,
+      1.129 32.8%,
+      1.051 39.6%,
+      1.017 43.1%,
+      0.991,
+      0.977 51%,
+      0.974 53.8%,
+      0.975 57.1%,
+      0.997 69.8%,
+      1.003 76.9%,
+      1.004 83.8%,
+      1
+    );
 
-  color-scheme: light;
+  color-scheme: light dark;
+}
+
+@supports (corner-shape: squircle) {
+  :root {
+    --radius-xs: 8px;
+    --radius-sm: 16px;
+    --radius-md: 24px;
+    --radius-lg: 32px;
+  }
 }

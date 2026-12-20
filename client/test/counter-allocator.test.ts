@@ -9,7 +9,7 @@ const makeState = (persist?: (counter: bigint) => void): SendState => ({
   counterReserved: 0n,
   role: 'initiator',
   sessionKey: {} as CryptoKey,
-  ...(persist === undefined ? {} : { persistCounterReserved: persist }),
+  ...(persist !== undefined && { persistCounterReserved: persist }),
 });
 
 describe('persist-AHEAD counter allocator', () => {
@@ -18,11 +18,11 @@ describe('persist-AHEAD counter allocator', () => {
     const state = makeState((c): void => {
       persisted.push(c);
     });
-    for (let i = 1n; i <= 10n; i++) {
+    for (let i = 1n; i <= 10n; i += 1n) {
       const c = allocateCounter(state, RELAY_KIND_MSG);
       expect(c).toBe(i);
     }
-    expect(persisted).toEqual([1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n]);
+    expect(persisted).toStrictEqual([1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n]);
     expect(state.counterCommitted).toBe(10n);
     expect(state.counterReserved).toBe(10n);
   });
@@ -32,10 +32,10 @@ describe('persist-AHEAD counter allocator', () => {
     const state = makeState((c): void => {
       persisted.push(c);
     });
-    for (let i = 1n; i <= 100n; i++) {
+    for (let i = 1n; i <= 100n; i += 1n) {
       allocateCounter(state, RELAY_KIND_CHUNK);
     }
-    expect(persisted).toEqual([64n, 128n]);
+    expect(persisted).toStrictEqual([64n, 128n]);
     expect(state.counterCommitted).toBe(100n);
     expect(state.counterReserved).toBe(128n);
   });
@@ -45,10 +45,10 @@ describe('persist-AHEAD counter allocator', () => {
     const state = makeState((c): void => {
       persisted.push(c);
     });
-    for (let i = 1n; i <= 1000n; i++) {
+    for (let i = 1n; i <= 1000n; i += 1n) {
       allocateCounter(state, RELAY_KIND_CHUNK);
     }
-    expect(persisted.length).toBe(16);
+    expect(persisted).toHaveLength(16);
     expect(state.counterReserved).toBe(64n * 16n);
     expect(state.counterCommitted).toBe(1000n);
   });
@@ -58,10 +58,10 @@ describe('persist-AHEAD counter allocator', () => {
     const state = makeState((c): void => {
       persisted.push(c);
     });
-    for (let i = 1n; i <= 12_064n; i++) {
+    for (let i = 1n; i <= 12_064n; i += 1n) {
       allocateCounter(state, RELAY_KIND_CHUNK);
     }
-    expect(persisted.length).toBe(189);
+    expect(persisted).toHaveLength(189);
   });
 
   test('mixed text + chunk: text frame inside an active chunk reservation does NOT persist', () => {
@@ -70,18 +70,18 @@ describe('persist-AHEAD counter allocator', () => {
       persisted.push(c);
     });
     allocateCounter(state, RELAY_KIND_CHUNK);
-    expect(persisted).toEqual([64n]);
-    for (let i = 0n; i < 5n; i++) {
+    expect(persisted).toStrictEqual([64n]);
+    for (let i = 0n; i < 5n; i += 1n) {
       allocateCounter(state, RELAY_KIND_MSG);
     }
-    expect(persisted).toEqual([64n]);
+    expect(persisted).toStrictEqual([64n]);
     expect(state.counterCommitted).toBe(6n);
     expect(state.counterReserved).toBe(64n);
   });
 
   test('RAM-mode (no persist callback): both counters advance, no error', () => {
     const state = makeState(undefined);
-    for (let i = 1n; i <= 10n; i++) {
+    for (let i = 1n; i <= 10n; i += 1n) {
       allocateCounter(state, RELAY_KIND_MSG);
     }
     expect(state.counterCommitted).toBe(10n);
@@ -90,9 +90,9 @@ describe('persist-AHEAD counter allocator', () => {
 
   test('invariant: counterCommitted ≤ counterReserved at every step', () => {
     const state = makeState();
-    for (let i = 1n; i <= 200n; i++) {
+    for (let i = 1n; i <= 200n; i += 1n) {
       allocateCounter(state, i % 2n === 0n ? RELAY_KIND_CHUNK : RELAY_KIND_MSG);
-      expect(state.counterCommitted <= state.counterReserved).toBe(true);
+      expect(state.counterCommitted).toBeLessThanOrEqual(state.counterReserved);
     }
   });
 });

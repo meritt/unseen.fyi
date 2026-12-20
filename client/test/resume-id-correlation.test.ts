@@ -12,14 +12,14 @@ describe('generateResumeId', () => {
   });
 
   test('matches the envelope schema id regex', () => {
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 32; i += 1) {
       expect(ID_RE.test(generateResumeId())).toBe(true);
     }
   });
 
   test('produces distinct values across 100 calls', () => {
     const seen = new Set<string>();
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 100; i += 1) {
       seen.add(generateResumeId());
     }
     expect(seen.size).toBe(100);

@@ -27,7 +27,7 @@ describe('hardened resume → non-extractable unwrap (integration)', () => {
 
     const resumed = await unwrapSessionKey(wrapped, wrapKey, resumeKeyExtractable('hardened'));
     expect(resumed.extractable).toBe(false);
-    expect(crypto.subtle.exportKey('raw', resumed)).rejects.toThrow();
+    await expect(crypto.subtle.exportKey('raw', resumed)).rejects.toThrow();
 
     const nonce = new Uint8Array(12);
     crypto.getRandomValues(nonce);

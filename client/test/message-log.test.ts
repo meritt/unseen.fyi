@@ -35,10 +35,10 @@ describe('appendMessage batching', () => {
     appendMessage(makeChatMessage(1));
     appendMessage(makeChatMessage(2));
     appendMessage(makeChatMessage(3));
-    expect(messages.value).toEqual([]);
+    expect(messages.value).toStrictEqual([]);
     await drainScheduler();
     expect(updates).toBe(1);
-    expect(messages.value.length).toBe(3);
+    expect(messages.value).toHaveLength(3);
     unsub();
   });
 
@@ -48,7 +48,7 @@ describe('appendMessage batching', () => {
       appendMessage(makeChatMessage(index));
     }
     await drainScheduler();
-    expect(messages.value.length).toBe(MAX_DOM_MESSAGES);
+    expect(messages.value).toHaveLength(MAX_DOM_MESSAGES);
     expect(prunedCount.value).toBe(100);
     expect(messages.value[0]?.id).toBe('m-100');
     expect(messages.value.at(-1)?.id).toBe(`m-${String(total - 1)}`);
@@ -61,7 +61,7 @@ describe('appendMessage batching', () => {
     await drainScheduler();
     expect(prunedCount.value).toBe(10);
     clearMessages();
-    expect(messages.value).toEqual([]);
+    expect(messages.value).toStrictEqual([]);
     expect(prunedCount.value).toBe(0);
   });
 });
@@ -71,7 +71,7 @@ describe('appendSystemMessage', () => {
     appendSystemMessage('session_started', '2026-05-14T00:00:01.000Z');
     appendSystemMessage('peer_disconnected', '2026-05-14T00:00:02.000Z');
     await drainScheduler();
-    expect(messages.value.length).toBe(2);
+    expect(messages.value).toHaveLength(2);
     const first = messages.value[0];
     const second = messages.value[1];
     expect(first?.kind).toBe('system');
@@ -92,9 +92,9 @@ describe('appendSystemMessage', () => {
     appendSystemMessage('peer_reconnected', '2026-05-14T00:00:02.000Z');
     appendMessage(makeChatMessage(3));
     await drainScheduler();
-    expect(messages.value.length).toBe(5);
+    expect(messages.value).toHaveLength(5);
     const kinds = messages.value.map((m) => m.kind);
-    expect(kinds).toEqual(['chat', 'system', 'chat', 'system', 'chat']);
+    expect(kinds).toStrictEqual(['chat', 'system', 'chat', 'system', 'chat']);
   });
 
   test('counts against the same DOM cap as chat messages', async () => {
@@ -103,7 +103,7 @@ describe('appendSystemMessage', () => {
     }
     appendSystemMessage('session_ended', '2026-05-14T00:00:00.000Z');
     await drainScheduler();
-    expect(messages.value.length).toBe(MAX_DOM_MESSAGES);
+    expect(messages.value).toHaveLength(MAX_DOM_MESSAGES);
     expect(prunedCount.value).toBe(1);
     const last = messages.value.at(-1);
     expect(last?.kind).toBe('system');

@@ -18,7 +18,11 @@ const msgEnvelope = (body: string): PlaintextEnvelope => ({
   t: FIXED_ISO,
 });
 
-const resumeEnvelope = (): PlaintextEnvelope => ({ kind: 'resume', _id: RESUME_ID });
+const resumeEnvelope = (): PlaintextEnvelope => ({
+  kind: 'resume',
+  _id: RESUME_ID,
+  received: 0,
+});
 
 const setupKey = async (): Promise<CryptoKey> => {
   const raw = new Uint8Array(SHARED_KEY_BYTES);
@@ -42,7 +46,7 @@ describe('counter persistence (PRF-mode invariant)', () => {
     await reserveCounterAndEncrypt(sender, msgEnvelope('a'));
     await reserveCounterAndEncrypt(sender, msgEnvelope('b'));
     await reserveCounterAndEncrypt(sender, msgEnvelope('c'));
-    expect(calls).toEqual([1n, 2n, 3n]);
+    expect(calls).toStrictEqual([1n, 2n, 3n]);
     expect(sender.counterCommitted).toBe(3n);
     expect(sender.counterReserved).toBe(3n);
   });
@@ -65,7 +69,7 @@ describe('counter persistence (PRF-mode invariant)', () => {
       },
     };
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i += 1) {
       const frame = await reserveCounterAndEncrypt(sender, msgEnvelope(`payload-${String(i)}`));
       const decoded = decodeClientFrame(frame);
       if (decoded?.type !== 'RELAY') {
@@ -75,7 +79,7 @@ describe('counter persistence (PRF-mode invariant)', () => {
       expect(result.status).toBe('ok');
     }
 
-    expect(calls).toEqual([1n, 2n, 3n]);
+    expect(calls).toStrictEqual([1n, 2n, 3n]);
   });
 
   test('persist hook throw aborts the send and leaves both counters unchanged (atomicity)', async () => {
@@ -92,8 +96,8 @@ describe('counter persistence (PRF-mode invariant)', () => {
     let thrown: unknown;
     try {
       await reserveCounterAndEncrypt(sender, msgEnvelope('x'));
-    } catch (err) {
-      thrown = err;
+    } catch (cause) {
+      thrown = cause;
     }
     expect(thrown).toBeInstanceOf(Error);
     expect(sender.counterCommitted).toBe(0n);

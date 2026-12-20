@@ -1,16 +1,7 @@
-import { html, LitElement, svg } from 'lit';
+import { html, LitElement } from 'lit';
 
 import { lang, t } from '../i18n/lang.ts';
-
-const shieldIcon = svg`
-  <path
-    d="M10 2.5 4.5 4.5v4.6c0 3 2.2 5.7 5.5 7.4 3.3-1.7 5.5-4.4 5.5-7.4V4.5L10 2.5Z"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.4"
-    stroke-linejoin="round"
-  />
-`;
+import { icon } from './icons.ts';
 
 export class UpgradeButton extends LitElement {
   #subs?: AbortController;
@@ -39,12 +30,13 @@ export class UpgradeButton extends LitElement {
     return html`
       <button
         type="button"
-        class="upgrade-button"
+        class="button button--quiet"
         data-testid="upgrade-button"
+        aria-label=${t('chat.upgrade.button')}
         @click=${this.#onClick}
       >
-        <svg class="upgrade-button__icon" viewBox="0 0 20 20" aria-hidden="true">${shieldIcon}</svg>
-        <span>${t('chat.upgrade.button')}</span>
+        ${icon('shield')}
+        <span class="upgrade-button__label">${t('chat.upgrade.button')}</span>
       </button>
     `;
   }

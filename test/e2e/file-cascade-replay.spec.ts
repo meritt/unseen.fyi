@@ -38,13 +38,12 @@ const VERIFYING_CLEAR_MAX_MS = 45_000;
 
 type WireFrame = { readonly t: number; readonly type: number; readonly size: number };
 
-const getFrames = async (page: Readonly<Page>): Promise<readonly WireFrame[]> => {
-  return await page.evaluate(
+const getFrames = async (page: Readonly<Page>): Promise<readonly WireFrame[]> =>
+  await page.evaluate(
     () =>
       (globalThis as unknown as { __wsFrames?: readonly WireFrame[] }).__wsFrames ??
       ([] as readonly WireFrame[]),
   );
-};
 
 test.setTimeout(180_000);
 
@@ -90,6 +89,7 @@ test('no cascade replay during 90s idle window after file transfer completes', a
         ).__unseenTest;
         return hook?.fileState?.transferActive?.value === null;
       },
+      undefined,
       { timeout: VERIFYING_CLEAR_MAX_MS },
     );
 

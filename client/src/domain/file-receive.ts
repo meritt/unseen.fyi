@@ -1,6 +1,7 @@
 import { type Bytes, hexEncode } from '@unseen/shared/crypto/encoding.ts';
 import {
   CHUNK_DATA_MAX_BYTES,
+  FILE_WINDOW_BYTES,
   MAX_FILE_SIZE_BYTES,
   SESSION_RECEIVE_CAP_BYTES,
 } from '@unseen/shared/limits.ts';
@@ -9,33 +10,33 @@ import { CHUNK_HEADER_BYTES, TID_BYTES } from '@unseen/shared/wire/file-frame.ts
 
 import { onPageHide } from '../lifecycle/page-hide.ts';
 import { appendFileMessage, type SystemEventKind } from '../state/message-log.ts';
-import { OPFS_LOCK_NAME, currentOpaqueDir } from '../storage/opfs-transfers.ts';
+import { currentOpaqueDir, OPFS_LOCK_NAME } from '../storage/opfs-transfers.ts';
 import {
   createWorker,
   shutdownWorker,
   type WorkerFactory,
   workerReady,
 } from '../workers/create-worker.ts';
+import type { WorkerIn, WorkerOut } from '../workers/file-receive-worker.ts';
 import { browserClock } from './clock.ts';
 import {
   attachmentMap,
   fileTransferReady,
   fileTransferSupported,
   incomingActive,
+  type IncomingState,
   notifyAttachmentChanged,
   sessionReceivedBytes,
   transferActive,
-  type IncomingState,
 } from './file-state.ts';
 import { type CounterMode, decryptChunkFrame, type ReceiveState } from './receive.ts';
 import { sanitizeFilename } from './unicode-sanitize.ts';
 
 const RECV_INITIAL_CREDIT = 4;
-const RECV_PENDING_HARD_CAP_CHUNKS = 32;
+const RECV_PENDING_HARD_CAP_CHUNKS = Math.ceil(FILE_WINDOW_BYTES / CHUNK_DATA_MAX_BYTES);
 const OFFER_PENDING_TIMEOUT_MS = 60_000;
 const RECV_STALL_TIMEOUT_MS = 30_000;
-const PROGRESS_MIN_INTERVAL_MS = 1000;
-const PROGRESS_MIN_BYTES = 1_048_576;
+const PROGRESS_STEP_BYTES = FILE_WINDOW_BYTES / 4;
 
 export type FileEnvelopeToReceiver = Extract<
   PlaintextEnvelope,
@@ -66,46 +67,6 @@ export type FileReceiver = {
   readonly onWsClose: () => void;
   readonly shutdown: () => void;
 };
-
-type WorkerInInit = {
-  readonly kind: 'init';
-  readonly tidHex: string;
-  readonly expectedSize: number;
-  readonly opaqueDir: string;
-  readonly lockName: string;
-};
-type WorkerInChunk = { readonly kind: 'chunk'; readonly seq: number; readonly data: ArrayBuffer };
-type WorkerInFinalize = { readonly kind: 'finalize' };
-type WorkerInAbort = { readonly kind: 'abort' };
-type WorkerInMessage = WorkerInInit | WorkerInChunk | WorkerInFinalize | WorkerInAbort;
-
-type WorkerOutReady = { readonly kind: 'ready' };
-type WorkerOutWritten = {
-  readonly kind: 'written';
-  readonly seq: number;
-  readonly bytes: number;
-};
-type WorkerOutShortWrite = {
-  readonly kind: 'short_write';
-  readonly written: number;
-  readonly expected: number;
-};
-type WorkerOutDone = {
-  readonly kind: 'done';
-  readonly sha256_hex: string;
-  readonly bytes_written: number;
-  readonly fileSize: number;
-  readonly handle: FileSystemFileHandle;
-};
-type WorkerOutFatal = { readonly kind: 'fatal'; readonly err: string };
-type WorkerOutClosed = { readonly kind: 'closed' };
-type WorkerOutMessage =
-  | WorkerOutReady
-  | WorkerOutWritten
-  | WorkerOutShortWrite
-  | WorkerOutDone
-  | WorkerOutFatal
-  | WorkerOutClosed;
 
 const defaultWorkerFactory: WorkerFactory = () =>
   createWorker(new URL('../workers/file-receive-worker.js', import.meta.url), { type: 'module' });
@@ -139,7 +100,6 @@ export const createFileReceiver = (
   const spawnWorker = factory ?? defaultWorkerFactory;
 
   let sessionCapEventFired = false;
-  let lastProgressAt = 0;
   let lastProgressBytes = 0;
   let acceptInFlight = false;
   let lastReceiveNotifyPercent = -1;
@@ -161,7 +121,6 @@ export const createFileReceiver = (
   };
 
   const resetTransferLocals = (): void => {
-    lastProgressAt = 0;
     lastProgressBytes = 0;
     lastReceiveNotifyPercent = -1;
     clearOfferTimer();
@@ -317,7 +276,7 @@ export const createFileReceiver = (
 
   const handleWorkerWritten = (
     state: Extract<IncomingState, { phase: 'receiving' }>,
-    msg: WorkerOutWritten,
+    msg: Extract<WorkerOut, { kind: 'written' }>,
   ): void => {
     state.bytesWritten += msg.bytes;
     state.receiveCredit += 1;
@@ -332,7 +291,7 @@ export const createFileReceiver = (
 
   const handleWorkerDone = async (
     state: Extract<IncomingState, { phase: 'receiving' }>,
-    msg: WorkerOutDone,
+    msg: Extract<WorkerOut, { kind: 'done' }>,
   ): Promise<void> => {
     const senderHash = state.senderSha256;
     const expected = state.expectedSize;
@@ -361,9 +320,9 @@ export const createFileReceiver = (
     void deps.sendEnvelope({ kind: 'file_complete_ack', tid: state.tid });
   };
 
-  const handleWorkerMessage = async (msg: WorkerOutMessage, worker: Worker): Promise<void> => {
+  const handleWorkerMessage = async (msg: WorkerOut, worker: Worker): Promise<void> => {
     const state = getReceivingState();
-    if (msg.kind === 'ready' || msg.kind === 'closed' || state?.worker !== worker) {
+    if (msg.kind === 'ready' || state?.worker !== worker) {
       return;
     }
     if (msg.kind === 'written') {
@@ -374,7 +333,7 @@ export const createFileReceiver = (
       await handleWorkerDone(state, msg);
       return;
     }
-    msg.kind satisfies 'short_write' | 'fatal';
+    msg.kind satisfies 'fatal';
     integrityFailureAbort(state);
   };
 
@@ -393,7 +352,7 @@ export const createFileReceiver = (
       declineAndReset(state.tid);
       return;
     }
-    worker.addEventListener('message', (event: MessageEvent<WorkerOutMessage>) => {
+    worker.addEventListener('message', (event: MessageEvent<WorkerOut>) => {
       void handleWorkerMessage(event.data, worker);
     });
     worker.addEventListener('error', () => {
@@ -403,10 +362,9 @@ export const createFileReceiver = (
       }
     });
     try {
-      const init: WorkerInInit = {
+      const init: WorkerIn = {
         kind: 'init',
         tidHex: state.tid,
-        expectedSize: state.size,
         opaqueDir,
         lockName: OPFS_LOCK_NAME,
       };
@@ -453,7 +411,7 @@ export const createFileReceiver = (
     receiveStallTimer = globalThis.setTimeout(() => {
       receiveStallTimer = undefined;
       const current = getReceivingState();
-      if (current === null || current.tid !== state.tid || current.nextExpectedSeq !== 0) {
+      if (current?.tid !== state.tid || current.nextExpectedSeq !== 0) {
         return;
       }
       integrityFailureAbort(current);
@@ -503,7 +461,7 @@ export const createFileReceiver = (
     data: ArrayBuffer,
   ): void {
     try {
-      const msg: WorkerInMessage = { kind: 'chunk', seq, data };
+      const msg: WorkerIn = { kind: 'chunk', seq, data };
       state.worker.postMessage(msg, [data]);
       state.receiveCredit -= 1;
     } catch {
@@ -512,14 +470,9 @@ export const createFileReceiver = (
   }
 
   function maybeSendProgress(state: Extract<IncomingState, { phase: 'receiving' }>): void {
-    const now = performance.now();
-    if (now - lastProgressAt < PROGRESS_MIN_INTERVAL_MS) {
+    if (state.bytesWritten - lastProgressBytes < PROGRESS_STEP_BYTES) {
       return;
     }
-    if (state.bytesWritten - lastProgressBytes < PROGRESS_MIN_BYTES) {
-      return;
-    }
-    lastProgressAt = now;
     lastProgressBytes = state.bytesWritten;
     void deps.sendEnvelope({
       kind: 'file_progress',
@@ -546,7 +499,7 @@ export const createFileReceiver = (
     }
 
     const active = getReceivingState();
-    if (active === null || parsed.tidHex !== active.tid) {
+    if (parsed.tidHex !== active?.tid) {
       return;
     }
 

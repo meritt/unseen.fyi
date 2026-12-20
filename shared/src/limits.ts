@@ -12,9 +12,11 @@ export const SWEEP_INTERVAL_MS = 30_000;
 
 export const HELLO_DEADLINE_MS = 5000;
 
-export const WAIT_FOR_RESUME_PROBE_MS = 10_000;
-
 export const BUFFER_THRESHOLD_BYTES = 256 * 1024;
+
+export const PEER_BUFFER_LOW_BYTES = 256 * 1024;
+
+export const PEER_BUFFER_HIGH_BYTES = 512 * 1024;
 
 export const PEER_BUFFER_CAP_BYTES = 8_388_608;
 
@@ -23,3 +25,5 @@ export const MAX_FILE_SIZE_BYTES = 104_857_600;
 export const SESSION_RECEIVE_CAP_BYTES = 500 * 1024 * 1024;
 
 export const CHUNK_DATA_MAX_BYTES = 8692;
+
+export const FILE_WINDOW_BYTES = 1024 * 1024;

@@ -1,7 +1,7 @@
 import { aesGcmEncrypt } from '@unseen/shared/crypto/aesgcm.ts';
 import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
 import { encodeRelay } from '@unseen/shared/wire/codec.ts';
-import { RELAY_KIND_CHUNK, type RelayKind, aadFor } from '@unseen/shared/wire/file-frame.ts';
+import { aadFor, RELAY_KIND_CHUNK, type RelayKind } from '@unseen/shared/wire/file-frame.ts';
 import type { Role } from '@unseen/shared/wire/role.ts';
 
 import { canAttemptSend } from '../transport/send-pipeline.ts';

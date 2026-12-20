@@ -19,5 +19,6 @@ export const HKDF_INFO_SAS = utf8('unseen:v1:sas');
 export const HKDF_INFO_OPFS_TRANSFERS = utf8('unseen:v1:opfs:transfers');
 
 export const AAD_HANDSHAKE = utf8('unseen:v1:handshake');
+export const AAD_HANDSHAKE_COMMIT = utf8('unseen:v1:handshake-commit');
 
 export const HKDF_INFO_REKEYED_SESSION_KEY = utf8('unseen:v1:rekeyed-session-key');

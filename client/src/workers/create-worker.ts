@@ -26,8 +26,10 @@ export const workerReady = async (worker: Worker): Promise<boolean> => {
   const { promise, resolve } = Promise.withResolvers<boolean>();
   const ready = resolve.bind(null, true);
   const fail = resolve.bind(null, false);
-  const listening = new AbortController();
-  const { signal } = listening;
+  using cleanup = new DisposableStack();
+  const { signal } = cleanup.adopt(new AbortController(), (listening) => {
+    listening.abort();
+  });
   worker.addEventListener(
     'message',
     (event: MessageEvent<WorkerSignal>) => {
@@ -42,13 +44,8 @@ export const workerReady = async (worker: Worker): Promise<boolean> => {
   );
   worker.addEventListener('error', fail, { signal });
   worker.addEventListener('messageerror', fail, { signal });
-  const timer = globalThis.setTimeout(fail, WORKER_READY_TIMEOUT_MS);
-  try {
-    return await promise;
-  } finally {
-    globalThis.clearTimeout(timer);
-    listening.abort();
-  }
+  cleanup.adopt(globalThis.setTimeout(fail, WORKER_READY_TIMEOUT_MS), globalThis.clearTimeout);
+  return await promise;
 };
 
 export const shutdownWorker = (

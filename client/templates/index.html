@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width">
   <meta name="referrer" content="no-referrer">
   <meta name="description"
     content="End-to-end encrypted one-on-one chat that disappears. No sign-ups, no data stored. A demonstration of the native web platform.">
@@ -22,55 +22,62 @@
   <meta name="twitter:description"
     content="End-to-end encrypted one-on-one chat that disappears. No sign-ups, no data stored. A demonstration of the native web platform.">
   <meta name="twitter:image" content="https://unseen.fyi/og-image.png">
-  <meta name="theme-color" content="#efeee9">
+  <meta name="theme-color" content="#ededed" media="(prefers-color-scheme: light)" data-scheme="light">
+  <meta name="theme-color" content="#181818" media="(prefers-color-scheme: dark)" data-scheme="dark">
   <link href="/favicon.svg" rel="icon" type="image/svg+xml">
+  <link href="/apple-touch-icon.png" rel="apple-touch-icon">
   <title>peer@unseen ~ $ wait</title>
+  <!--THEME-->
   <!--STYLES-->
   <!--BUNDLE-->
 </head>
 
 <body>
   <main class="landing">
+    <div class="landing__theme">
+      <div class="theme-toggle" role="radiogroup" aria-label="{{themeToggle.label}}">
+        <label class="icon-button theme-toggle__option" data-tooltip="{{themeToggle.light}}">
+          <input class="sr-only" type="radio" name="theme" autocomplete="off" data-testid="theme-light" aria-label="{{themeToggle.light}}">
+          <!--ICON:sun-->
+        </label>
+        <label class="icon-button theme-toggle__option" data-tooltip="{{themeToggle.system}}">
+          <input class="sr-only" type="radio" name="theme" autocomplete="off" data-testid="theme-system" aria-label="{{themeToggle.system}}" checked>
+          <!--ICON:screen-->
+        </label>
+        <label class="icon-button theme-toggle__option" data-tooltip="{{themeToggle.dark}}">
+          <input class="sr-only" type="radio" name="theme" autocomplete="off" data-testid="theme-dark" aria-label="{{themeToggle.dark}}">
+          <!--ICON:moon-->
+        </label>
+      </div>
+    </div>
     <div class="landing__inner">
       <h1 class="landing__logo" data-testid="landing-logo">
         <span class="sr-only">Unseen — end-to-end encrypted one-on-one chat</span>
-        <svg class="landing__logo-svg" viewBox="0 0 1000 320" aria-hidden="true"
-          xmlns="http://www.w3.org/2000/svg"></svg>
+        <svg class="landing__logo-svg" viewBox="0 0 464.303 100" aria-hidden="true"
+          xmlns="http://www.w3.org/2000/svg"><!--LOGO--></svg>
       </h1>
       <p class="landing__tagline">{{landing.tagline}}</p>
-      <button class="landing__create" data-testid="create-room" type="button">
+      <button class="button button--lg button--primary landing__create" data-testid="create-room" type="button">
         <span>{{landing.createButton}}</span>
-        <svg class="landing__create-arrow" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.75"
-            stroke-linecap="round" stroke-linejoin="round"></path>
-        </svg>
+        <!--ICON:arrow-->
       </button>
       <ul class="landing__signals">
         <li class="landing__signal">
-          <svg class="landing__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-            <rect x="4.5" y="9" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4">
-            </rect>
-            <path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.4"
-              stroke-linecap="round"></path>
-          </svg>
+          <!--ICON:lock-->
           <span>{{landing.signalEncrypted}}</span>
         </li>
         <li class="landing__signal">
-          <svg class="landing__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
-            <path d="M10 6.5V10l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"
-              stroke-linejoin="round"></path>
-          </svg>
+          <!--ICON:clock-->
           <span>{{landing.signalOneTime}}</span>
         </li>
       </ul>
     </div>
     <footer class="landing__footer">
       <div class="language-toggle" role="group" aria-label="{{langToggle.label}}">
-        <button data-testid="lang-en" type="button" lang="en" aria-pressed="true">en</button>
-        <button data-testid="lang-ru" type="button" lang="ru" aria-pressed="false">ру</button>
+        <button class="icon-button" data-testid="lang-en" type="button" lang="en" aria-pressed="true">en</button>
+        <button class="icon-button" data-testid="lang-ru" type="button" lang="ru" aria-pressed="false">ру</button>
       </div>
-      <p class="landing__footer-note">{{landing.footerNote}}</p>
+      <p class="landing__footer-note">{{landing.footerNote}} <!--STAMP--></p>
     </footer>
   </main>
 </body>

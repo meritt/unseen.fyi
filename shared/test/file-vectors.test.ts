@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { aesGcmDecrypt, aesGcmEncrypt, importAesGcmKey } from '../src/crypto/aesgcm.ts';
 import { hexDecode, hexEncode } from '../src/crypto/encoding.ts';
-import { V10_AAD_BINDING, V3_SESSION_KEY, V9_CHUNK_AEAD } from '../src/protocol/test-vectors.ts';
+import { V3_SESSION_KEY, V9_CHUNK_AEAD, V10_AAD_BINDING } from '../src/protocol/test-vectors.ts';
 
 const TID_OFFSET = 0;
 const TID_LENGTH = 8;
@@ -19,7 +19,7 @@ describe('V9 — binary chunk AEAD', () => {
       aad: hexDecode(V9_CHUNK_AEAD.aadHex),
       plaintext: hexDecode(V9_CHUNK_AEAD.plaintextHex),
     });
-    expect(ciphertext.length).toBe(V9_CHUNK_AEAD.ciphertextLengthBytes);
+    expect(ciphertext).toHaveLength(V9_CHUNK_AEAD.ciphertextLengthBytes);
     expect(hexEncode(ciphertext)).toBe(V9_CHUNK_AEAD.ciphertextHex);
     expect(hexEncode(ciphertext.slice(-16))).toBe(V9_CHUNK_AEAD.authTagHex);
   });
@@ -32,7 +32,7 @@ describe('V9 — binary chunk AEAD', () => {
       aad: hexDecode(V9_CHUNK_AEAD.aadHex),
       ciphertext: hexDecode(V9_CHUNK_AEAD.ciphertextHex),
     });
-    expect(plaintext.length).toBe(V9_CHUNK_AEAD.plaintextLengthBytes);
+    expect(plaintext).toHaveLength(V9_CHUNK_AEAD.plaintextLengthBytes);
     expect(hexEncode(plaintext)).toBe(V9_CHUNK_AEAD.plaintextHex);
   });
 
@@ -46,7 +46,7 @@ describe('V9 — binary chunk AEAD', () => {
     expect(hexEncode(tid)).toBe(V9_CHUNK_AEAD.tidHex);
     expect(seq).toBe(V9_CHUNK_AEAD.seq);
     expect(hexEncode(data)).toBe(V9_CHUNK_AEAD.dataHex);
-    expect(data.length).toBe(V9_CHUNK_AEAD.dataLengthBytes);
+    expect(data).toHaveLength(V9_CHUNK_AEAD.dataLengthBytes);
   });
 });
 

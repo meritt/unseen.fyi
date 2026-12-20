@@ -12,6 +12,7 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "module": "Preserve",
+    "moduleDetection": "force",
     "moduleResolution": "bundler",
     "target": "ESNext",
     "lib": ["ESNext", "DOM"],

@@ -15,8 +15,8 @@ export type FileCancelSide = (typeof CANCEL_SIDES)[number];
 
 export type PlaintextEnvelope =
   | { readonly kind: 'msg'; readonly body: string; readonly t: string }
-  | { readonly kind: 'resume'; readonly _id: string }
-  | { readonly kind: 'resume_ack'; readonly _id: string }
+  | { readonly kind: 'resume'; readonly _id: string; readonly received: number }
+  | { readonly kind: 'resume_ack'; readonly _id: string; readonly received: number }
   | {
       readonly kind: 'file_offer';
       readonly tid: string;
@@ -104,7 +104,7 @@ const asSize = (value: unknown): number => {
   return n;
 };
 
-const asReceivedBytes = (value: unknown): number => {
+const asCount = (value: unknown): number => {
   const n = asInteger(value);
   if (n < 0) {
     fail();
@@ -139,8 +139,8 @@ type Parser<K extends EnvelopeKind> = (
 
 const PARSERS: { readonly [K in EnvelopeKind]: Parser<K> } = {
   msg: (r) => ({ kind: 'msg', body: asBody(r.body), t: asString(r.t) }),
-  resume: (r) => ({ kind: 'resume', _id: asId(r._id) }),
-  resume_ack: (r) => ({ kind: 'resume_ack', _id: asId(r._id) }),
+  resume: (r) => ({ kind: 'resume', _id: asId(r._id), received: asCount(r.received) }),
+  resume_ack: (r) => ({ kind: 'resume_ack', _id: asId(r._id), received: asCount(r.received) }),
   file_offer: (r) => ({
     kind: 'file_offer',
     tid: asTid(r.tid),
@@ -156,7 +156,7 @@ const PARSERS: { readonly [K in EnvelopeKind]: Parser<K> } = {
   file_progress: (r) => ({
     kind: 'file_progress',
     tid: asTid(r.tid),
-    received_bytes: asReceivedBytes(r.received_bytes),
+    received_bytes: asCount(r.received_bytes),
   }),
   file_complete: (r) => ({
     kind: 'file_complete',
@@ -172,10 +172,10 @@ const PARSERS: { readonly [K in EnvelopeKind]: Parser<K> } = {
   }),
 };
 
-const REQUIRED_FIELD_COUNT: { readonly [K in EnvelopeKind]: number } = {
+const REQUIRED_FIELD_COUNT: Readonly<Record<EnvelopeKind, number>> = {
   msg: 2,
-  resume: 1,
-  resume_ack: 1,
+  resume: 2,
+  resume_ack: 2,
   file_offer: 3,
   file_accept: 1,
   file_decline: 2,

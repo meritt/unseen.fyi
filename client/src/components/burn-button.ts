@@ -1,18 +1,9 @@
-import { html, LitElement, svg } from 'lit';
+import { html, LitElement, nothing, type TemplateResult } from 'lit';
 
 import { lang, t } from '../i18n/lang.ts';
+import { icon } from './icons.ts';
 
 const ARM_TIMEOUT_MS = 3000;
-
-const flameIcon = svg`
-  <path
-    d="M10 2.5c0 2.5 -3 3.5 -3 6.5 0 2.2 1.3 3.4 3 3.4s3 -1.2 3 -3.4c0 -1.6 -1 -2.4 -1.5 -3.4 1.4 .6 3 2.4 3 4.9 0 3.2 -2.4 5.6 -4.5 5.6s-4.5 -2.4 -4.5 -5.6c0 -3.8 4.5 -4.6 4.5 -8Z"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.4"
-    stroke-linejoin="round"
-  />
-`;
 
 export class BurnButton extends LitElement {
   static override properties = {
@@ -21,7 +12,7 @@ export class BurnButton extends LitElement {
 
   declare _armed: boolean;
 
-  #armTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
+  #arming: DisposableStack | undefined;
   #subs?: AbortController;
 
   constructor() {
@@ -35,6 +26,7 @@ export class BurnButton extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.style.setProperty('--burn-window', `${String(ARM_TIMEOUT_MS)}ms`);
     this.#subs = new AbortController();
     const { signal } = this.#subs;
     lang.subscribe(() => this.requestUpdate(), { signal });
@@ -43,31 +35,40 @@ export class BurnButton extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#subs?.abort();
-    this.#clearArmTimer();
+    this.#disarm();
   }
 
-  #clearArmTimer(): void {
-    if (this.#armTimer !== undefined) {
-      globalThis.clearTimeout(this.#armTimer);
-      this.#armTimer = undefined;
-    }
+  #arm(): void {
+    const arming = new DisposableStack();
+    arming.adopt(
+      globalThis.setTimeout(() => this.#disarm(), ARM_TIMEOUT_MS),
+      globalThis.clearTimeout,
+    );
+    const watcher = arming.adopt(new CloseWatcher(), (active) => {
+      active.destroy();
+    });
+    watcher.addEventListener('close', () => this.#disarm());
+    this.#arming = arming;
+    this._armed = true;
+  }
+
+  #disarm(): void {
+    this.#arming?.dispose();
+    this.#arming = undefined;
+    this._armed = false;
   }
 
   readonly #onClick = (): void => {
     if (!this._armed) {
-      this._armed = true;
-      this.#armTimer = globalThis.setTimeout(() => {
-        this._armed = false;
-      }, ARM_TIMEOUT_MS);
+      this.#arm();
       return;
     }
-    this.#clearArmTimer();
-    this._armed = false;
+    this.#disarm();
     this.dispatchEvent(new CustomEvent('burn-confirmed', { bubbles: true, composed: true }));
   };
 
   override render(): unknown {
-    const classes = this._armed ? 'burn-button burn-button--armed' : 'burn-button';
+    const classes = `button button--sm button--danger burn-button ${this._armed ? 'burn-button--armed' : ''}`;
     const armedLabel = t('panic.confirm');
     const fullLabel = t('header.burn');
     const shortLabel = t('header.burnShort');
@@ -80,15 +81,17 @@ export class BurnButton extends LitElement {
         aria-pressed=${this._armed ? 'true' : 'false'}
         @click=${this.#onClick}
       >
-        <svg class="burn-button__icon" viewBox="0 0 20 20" aria-hidden="true">${flameIcon}</svg>
-        ${
-          this._armed
-            ? html`<span>${armedLabel}</span>`
-            : html`<span class="burn-button__label burn-button__label--full">${fullLabel}</span>
-                <span class="burn-button__label burn-button__label--short">${shortLabel}</span>`
-        }
+        ${this.#face(
+          html`<span class="burn-button__label--full">${fullLabel}</span>
+            <span class="burn-button__label--short">${shortLabel}</span>`,
+        )}
+        ${this._armed ? this.#face(html`<span>${armedLabel}</span>`) : nothing}
       </button>
     `;
+  }
+
+  #face(label: TemplateResult): TemplateResult {
+    return html` <span class="burn-button__face"> ${icon('flame')} ${label} </span> `;
   }
 }
 

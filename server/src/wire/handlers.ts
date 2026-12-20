@@ -1,5 +1,5 @@
 import { hexEncode } from '@unseen/shared/crypto/encoding.ts';
-import { HELLO_DEADLINE_MS, MAX_WIRE_BYTES, PEER_BUFFER_CAP_BYTES } from '@unseen/shared/limits.ts';
+import { HELLO_DEADLINE_MS, MAX_WIRE_BYTES } from '@unseen/shared/limits.ts';
 import { PROTOCOL_VERSION } from '@unseen/shared/protocol-version.ts';
 import {
   type ClientFrame,
@@ -9,6 +9,7 @@ import {
   encodePeerJoined,
   HANDSHAKE_FRAME_LENGTH,
 } from '@unseen/shared/wire/codec.ts';
+import type { ErrorCode } from '@unseen/shared/wire/error-codes.ts';
 import { MSG_HANDSHAKE, MSG_HELLO, MSG_RELAY } from '@unseen/shared/wire/msg-types.ts';
 import type { ServerWebSocket } from 'bun';
 
@@ -16,13 +17,12 @@ import type { Config } from '../config.ts';
 import type { MetricsCounters } from '../metrics/counters.ts';
 import type { IpLimiter } from '../ratelimit/ip-limiter.ts';
 import { consumeRelayToken, createRelayBucket } from '../ratelimit/relay-bucket.ts';
-import { addPeer, getPeer, hasFreeSlot, type RoomRegistry } from '../room/registry.ts';
-import { safeSend, sendErrorAndClose } from '../room/send.ts';
+import { holdSender, isOverflowing, onReceiverDrain, releaseSender } from '../room/flow.ts';
+import { addPeer, getPeer, type Room, type RoomRegistry } from '../room/registry.ts';
+import { endSocket, safeSend, sendErrorAndClose, WS_CLOSE_INTERNAL } from '../room/send.ts';
 import type { ConnectionData } from '../types.ts';
 
-const GRACE_MS_HINT = 5 * 60 * 1000;
-
-const MAX_HANDSHAKE_FORWARDS = 1;
+const MAX_HANDSHAKE_FORWARDS = 2;
 
 export type HandlerDeps = {
   readonly registry: RoomRegistry;
@@ -34,6 +34,7 @@ export type HandlerDeps = {
 export type Handlers = {
   open: (ws: ServerWebSocket<ConnectionData>) => void;
   message: (ws: ServerWebSocket<ConnectionData>, data: string | Buffer | Uint8Array) => void;
+  drain: (ws: ServerWebSocket<ConnectionData>) => void;
   close: (ws: ServerWebSocket<ConnectionData>) => void;
 };
 
@@ -44,40 +45,33 @@ export const createInitialConnectionData = (ip: string, config: Config): Connect
   ip,
   admitted: false,
   helloTimer: undefined,
+  stallTimer: undefined,
   relayBucket: createRelayBucket(config.relayBucket),
   handshakeForwards: 0,
 });
 
 const clearHelloTimer = (ws: ServerWebSocket<ConnectionData>): void => {
-  if (ws.data.helloTimer !== undefined) {
-    clearTimeout(ws.data.helloTimer);
-    ws.data.helloTimer = undefined;
+  clearTimeout(ws.data.helloTimer);
+  ws.data.helloTimer = undefined;
+};
+
+const roomOf = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): Room | undefined =>
+  ws.data.roomId === undefined ? undefined : deps.registry.get(ws.data.roomId);
+
+const dropPair = (room: Room, reason: string, deps: HandlerDeps): void => {
+  deps.registry.delete(room.roomId);
+  for (const socket of [room.initiator, room.joiner]) {
+    if (socket !== undefined) {
+      endSocket(socket, WS_CLOSE_INTERNAL, reason);
+    }
   }
 };
 
-const cloneToArrayBuffer = (
-  source: ArrayBufferLike,
-  offset: number,
-  length: number,
-): ArrayBuffer => {
-  const fresh = new ArrayBuffer(length);
-  new Uint8Array(fresh).set(new Uint8Array(source, offset, length));
-  return fresh;
-};
-
-const toArrayBuffer = (data: string | Buffer | Uint8Array): ArrayBuffer | undefined => {
-  if (typeof data === 'string') {
-    return undefined;
-  }
-  if (data instanceof ArrayBuffer) {
-    return data;
-  }
-  return cloneToArrayBuffer(data.buffer, data.byteOffset, data.byteLength);
-};
+const toArrayBuffer = (data: string | Buffer | Uint8Array): ArrayBuffer | undefined =>
+  data instanceof ArrayBuffer ? data : undefined;
 
 const handleCreate = (
   ws: ServerWebSocket<ConnectionData>,
-  frame: Extract<ClientFrame, { type: 'HELLO' }>,
   roomIdHex: string,
   deps: HandlerDeps,
 ): void => {
@@ -119,10 +113,6 @@ const handleJoinOrResume = (
     sendErrorAndClose(ws, 'ROOM_FULL');
     return;
   }
-  if (!hasFreeSlot(existing)) {
-    sendErrorAndClose(ws, 'ROOM_FULL');
-    return;
-  }
   const remaining = existing.initiator ?? existing.joiner;
   const slot = addPeer(existing, ws);
   if (slot === 'full') {
@@ -136,22 +126,11 @@ const handleJoinOrResume = (
     remaining.data.state = 'PAIRED';
   }
   if (safeSend(ws, encodeAck(slot)) === 'dropped') {
-    deps.registry.remove(existing, ws);
-    if (remaining !== undefined && remaining !== ws) {
-      ws.close(1011, 'ack_dropped');
-      remaining.close(1011, 'ack_dropped');
-    }
-    deps.registry.delete(existing.roomId);
+    dropPair(existing, 'ack_dropped', deps);
     return;
   }
-  if (
-    remaining !== undefined &&
-    remaining !== ws &&
-    safeSend(remaining, encodePeerJoined()) === 'dropped'
-  ) {
-    ws.close(1011, 'peer_joined_dropped');
-    remaining.close(1011, 'peer_joined_dropped');
-    deps.registry.delete(existing.roomId);
+  if (remaining !== undefined && safeSend(remaining, encodePeerJoined()) === 'dropped') {
+    dropPair(existing, 'peer_joined_dropped', deps);
   }
 };
 
@@ -171,10 +150,46 @@ const handleHello = (
   }
   const roomIdHex = hexEncode(frame.roomId);
   if (frame.intent === 'create') {
-    handleCreate(ws, frame, roomIdHex, deps);
+    handleCreate(ws, roomIdHex, deps);
     return;
   }
   handleJoinOrResume(ws, frame, roomIdHex, deps);
+};
+
+const refusalFor = (
+  ws: ServerWebSocket<ConnectionData>,
+  buf: ArrayBuffer,
+  type: number,
+  deps: HandlerDeps,
+): ErrorCode | undefined => {
+  if (ws.data.state !== 'PAIRED') {
+    return 'BAD_STATE';
+  }
+  if (buf.byteLength > MAX_WIRE_BYTES) {
+    return 'MESSAGE_TOO_LARGE';
+  }
+  if (type === MSG_HANDSHAKE && buf.byteLength !== HANDSHAKE_FRAME_LENGTH) {
+    return 'INVALID_PAYLOAD';
+  }
+  if (type === MSG_RELAY && !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)) {
+    return 'RATE_LIMITED';
+  }
+  return undefined;
+};
+
+const handleUnpaired = (
+  ws: ServerWebSocket<ConnectionData>,
+  room: Room,
+  type: number,
+  deps: HandlerDeps,
+): void => {
+  if (room.state !== 'HALF_OPEN') {
+    sendErrorAndClose(ws, 'INTERNAL');
+    return;
+  }
+  if (type === MSG_HANDSHAKE && !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)) {
+    sendErrorAndClose(ws, 'RATE_LIMITED');
+  }
 };
 
 const handleForward = (
@@ -183,40 +198,19 @@ const handleForward = (
   type: number,
   deps: HandlerDeps,
 ): void => {
-  if (ws.data.state !== 'PAIRED') {
-    sendErrorAndClose(ws, 'BAD_STATE');
+  const refusal = refusalFor(ws, buf, type, deps);
+  if (refusal !== undefined) {
+    sendErrorAndClose(ws, refusal);
     return;
   }
-  if (buf.byteLength > MAX_WIRE_BYTES) {
-    sendErrorAndClose(ws, 'MESSAGE_TOO_LARGE');
-    return;
-  }
-  if (type === MSG_HANDSHAKE && buf.byteLength !== HANDSHAKE_FRAME_LENGTH) {
-    sendErrorAndClose(ws, 'INVALID_PAYLOAD');
-    return;
-  }
-  if (type === MSG_RELAY && !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)) {
-    sendErrorAndClose(ws, 'RATE_LIMITED');
-    return;
-  }
-  const { roomId } = ws.data;
-  const room = roomId === undefined ? undefined : deps.registry.get(roomId);
+  const room = roomOf(ws, deps);
   if (room === undefined) {
     sendErrorAndClose(ws, 'ROOM_NOT_FOUND');
     return;
   }
   const peer = getPeer(room, ws);
   if (peer === undefined) {
-    if (room.state === 'HALF_OPEN') {
-      if (
-        type === MSG_HANDSHAKE &&
-        !consumeRelayToken(ws.data.relayBucket, deps.config.relayBucket)
-      ) {
-        sendErrorAndClose(ws, 'RATE_LIMITED');
-      }
-      return;
-    }
-    sendErrorAndClose(ws, 'INTERNAL');
+    handleUnpaired(ws, room, type, deps);
     return;
   }
   if (type === MSG_HANDSHAKE) {
@@ -226,17 +220,17 @@ const handleForward = (
     }
     ws.data.handshakeForwards += 1;
   }
-  if (peer.getBufferedAmount() > PEER_BUFFER_CAP_BYTES) {
-    ws.close(1011, 'peer_buffer_overflow');
-    peer.close(1011, 'peer_buffer_overflow');
-    deps.registry.delete(room.roomId);
+  if (isOverflowing(peer)) {
+    dropPair(room, 'peer_buffer_overflow', deps);
     return;
   }
-  if (safeSend(peer, buf) === 'dropped') {
-    sendErrorAndClose(ws, 'INTERNAL');
-    sendErrorAndClose(peer, 'INTERNAL');
-    deps.registry.delete(room.roomId);
+  const status = safeSend(peer, buf);
+  if (status === 'dropped') {
+    dropPair(room, 'forward_dropped', deps);
     return;
+  }
+  if (status === 'queued') {
+    holdSender(ws, peer, deps.config.peerStallMs, () => dropPair(room, 'peer_stalled', deps));
   }
   if (type === MSG_RELAY) {
     deps.counters.incRelay();
@@ -270,23 +264,25 @@ const handleMessage = (
   sendErrorAndClose(ws, 'INVALID_PAYLOAD');
 };
 
+const handleDrain = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): void => {
+  const room = roomOf(ws, deps);
+  const sender = room === undefined ? undefined : getPeer(room, ws);
+  if (sender !== undefined) {
+    onReceiverDrain(sender, ws);
+  }
+};
+
 const handleClose = (ws: ServerWebSocket<ConnectionData>, deps: HandlerDeps): void => {
   clearHelloTimer(ws);
-  const { roomId } = ws.data;
-  if (roomId === undefined) {
-    return;
-  }
-  const room = deps.registry.get(roomId);
-  if (room === undefined) {
-    return;
-  }
-  const result = deps.registry.remove(room, ws);
-  if (result === 'closed') {
+  releaseSender(ws);
+  const room = roomOf(ws, deps);
+  if (room === undefined || deps.registry.remove(room, ws) === 'closed') {
     return;
   }
   const remaining = room.initiator ?? room.joiner;
-  if (remaining !== undefined && remaining !== ws) {
-    safeSend(remaining, encodePeerDisconnected(GRACE_MS_HINT));
+  if (remaining !== undefined) {
+    releaseSender(remaining);
+    safeSend(remaining, encodePeerDisconnected(deps.config.gracePeriodMs));
   }
 };
 
@@ -302,6 +298,7 @@ export const createHandlers = (deps: HandlerDeps): Handlers => {
   let openConnections = 0;
   return {
     open: (ws): void => {
+      ws.binaryType = 'arraybuffer';
       if (!deps.ipLimiter.check(ws.data.ip, 'connect')) {
         deps.counters.incRateLimitReject('connect');
         sendErrorAndClose(ws, 'RATE_LIMITED');
@@ -317,6 +314,7 @@ export const createHandlers = (deps: HandlerDeps): Handlers => {
       startHelloTimer(ws);
     },
     message: (ws, data): void => handleMessage(ws, data, deps),
+    drain: (ws): void => handleDrain(ws, deps),
     close: (ws): void => {
       if (ws.data.admitted) {
         openConnections -= 1;

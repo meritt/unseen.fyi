@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import type { Config } from '../src/config.ts';
 import { DEFAULT_IP_LIMITS } from '../src/ratelimit/ip-limiter.ts';
-import { startServer, type StartedServer } from '../src/server.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
 import { SECURITY_HEADERS } from '../src/static/headers.ts';
 import { testConfig } from './_helpers/harness.ts';
 
@@ -15,6 +15,7 @@ const R402_HTML =
   '<!doctype html><html><head><title>Unseen</title></head><body><main>chat-shell</main></body></html>';
 const MAIN_JS = 'console.log("unseen-main");\n';
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+const TOUCH_ICON = 'touch-icon';
 
 let fixtureDir: string;
 let server: StartedServer;
@@ -31,6 +32,7 @@ beforeAll(() => {
   writeFileSync(path.join(fixtureDir, 'r402.html'), R402_HTML);
   writeFileSync(path.join(fixtureDir, 'assets', 'main.js'), MAIN_JS);
   writeFileSync(path.join(fixtureDir, 'favicon.svg'), FAVICON_SVG);
+  writeFileSync(path.join(fixtureDir, 'apple-touch-icon.png'), TOUCH_ICON);
   server = startServer(baseConfig());
 });
 
@@ -121,6 +123,13 @@ describe('static assets', () => {
     const res = await fetch(`${baseUrl()}/favicon.svg`);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe(FAVICON_SVG);
+  });
+
+  test('apple-touch-icon.png served as an image', async () => {
+    const res = await fetch(`${baseUrl()}/apple-touch-icon.png`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(await res.text()).toBe(TOUCH_ICON);
   });
 
   test('allowlist miss returns 404', async () => {

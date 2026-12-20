@@ -181,7 +181,7 @@ test('prf-resume-prf-stripped: F5 with an authenticator that lost PRF support â†
         rpId: cred.rpId,
         privateKey: cred.privateKey,
         signCount: cred.signCount,
-        ...(cred.userHandle === undefined ? {} : { userHandle: cred.userHandle }),
+        ...(cred.userHandle !== undefined && { userHandle: cred.userHandle }),
       },
     });
 
@@ -233,8 +233,8 @@ test('ram-mode-non-extractable: in RAM-mode, exportKey on the session key throws
       try {
         await crypto.subtle.exportKey('raw', sessionKey);
         return 'NO_THROW';
-      } catch (err) {
-        return err instanceof Error ? err.name : 'UnknownError';
+      } catch (cause) {
+        return cause instanceof Error ? cause.name : 'UnknownError';
       }
     });
     expect(exportError).not.toBe('NO_THROW');

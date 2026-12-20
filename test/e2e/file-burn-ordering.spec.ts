@@ -86,6 +86,7 @@ test('burn during in-flight transfer: sync resource cleanup fires before signal 
         ).__unseenTest;
         return hook?.fileState?.fileTransferReady?.value === true;
       },
+      undefined,
       { timeout: 10_000 },
     );
     await bob.waitForFunction(
@@ -99,6 +100,7 @@ test('burn during in-flight transfer: sync resource cleanup fires before signal 
         ).__unseenTest;
         return hook?.fileState?.fileTransferReady?.value === true;
       },
+      undefined,
       { timeout: 10_000 },
     );
 
@@ -164,9 +166,6 @@ test('burn during in-flight transfer: sync resource cleanup fires before signal 
     if (revokeAt !== Number.POSITIVE_INFINITY) {
       expect(revokeAt).toBeLessThanOrEqual(removeAt);
     }
-
-    void phaseAtBurn;
-    void burnEvents;
   } finally {
     await closeAll(aliceContext, bobContext);
   }

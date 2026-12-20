@@ -3,14 +3,17 @@ import path from 'node:path';
 
 import type { BunPlugin } from 'bun';
 
+import { UNSEEN_LOGO, UNSEEN_LOGO_COMPACT } from './src/assets/unseen-svg-source.ts';
+import { iconMarkup } from './src/components/icons.ts';
 import { en } from './src/i18n/en.ts';
+import { releaseStamp } from './src/version.ts';
 
 const __dirname = import.meta.dirname;
 const OUT_DIR = path.resolve(Bun.env.UNSEEN_DIST_DIR ?? path.join(__dirname, 'dist'));
 const TEMPLATES_DIR = path.join(__dirname, 'templates');
 const ASSETS_DIR = 'assets';
 
-const isRecord = (value: unknown): value is { readonly [k: string]: unknown } =>
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object';
 
 const resolveDictString = (dotted: string): string => {
@@ -129,7 +132,7 @@ const rewriteWorkerUrls = async (outputs: readonly BuildOutput[]): Promise<Sourc
     (output) =>
       output.kind === 'entry-point' &&
       output.path.endsWith('.js') &&
-      /worker/u.test(path.basename(output.path)),
+      path.basename(output.path).includes('worker'),
   );
   const rewrites = new Map<string, string>();
   for (const literal of WORKER_URL_LITERALS) {
@@ -194,11 +197,11 @@ const renderStyleTag = (resolved: Resolved): string => {
   return `<link rel="stylesheet" href="${resolved.href}" integrity="${resolved.integrity}" crossorigin="anonymous">`;
 };
 
-const renderScriptTag = (resolved: Resolved): string => {
+const renderScriptTag = (resolved: Resolved, attributes = ''): string => {
   if (!isProd) {
-    return `<script type="module" src="${resolved.href}"></script>`;
+    return `<script type="module"${attributes} src="${resolved.href}"></script>`;
   }
-  return `<script type="module" src="${resolved.href}" integrity="${resolved.integrity}" crossorigin="anonymous"></script>`;
+  return `<script type="module"${attributes} src="${resolved.href}" integrity="${resolved.integrity}" crossorigin="anonymous"></script>`;
 };
 
 const renderPreloadTag = (resolved: Resolved): string => {
@@ -278,50 +281,66 @@ const assertReferencesResolve = (sources: Sources): void => {
   }
 };
 
+const renderStamp = (): string => {
+  const stamp = releaseStamp(releaseSha);
+  return stamp === null
+    ? ''
+    : `<a class="version-stamp__sha" href="${stamp.commitUrl}" target="_blank" rel="noreferrer">git@${stamp.shortSha}</a>`;
+};
+
 const renderShell = async (
   templateName: string,
+  themeHtml: string,
   stylesHtml: string,
   bundleHtml: string,
 ): Promise<void> => {
   const src = await Bun.file(path.join(TEMPLATES_DIR, templateName)).text();
   const expanded = expandPlaceholders(src)
+    .replace('<!--LOGO-->', UNSEEN_LOGO)
+    .replace('<!--LOGO-COMPACT-->', UNSEEN_LOGO_COMPACT)
+    .replace('<!--STAMP-->', renderStamp())
+    .replaceAll(/<!--ICON:(?<name>[\w-]+)-->/gu, (_match, name: string) => iconMarkup(name))
+    .replace('<!--THEME-->', themeHtml)
     .replace('<!--STYLES-->', stylesHtml)
     .replace('<!--BUNDLE-->', bundleHtml);
   const html = isProd ? stripTestId(expanded) : expanded;
   await Bun.write(path.join(OUT_DIR, templateName), minifyHtml(html));
 };
 
+const assetName = `${ASSETS_DIR}/${isProd ? '[name]-[hash].[ext]' : '[name].[ext]'}`;
+
+const buildConfig: Bun.BuildConfig = {
+  entrypoints: [
+    path.join(__dirname, 'src/main.ts'),
+    path.join(__dirname, 'src/state/theme.ts'),
+    path.join(__dirname, 'src/styles/core.css'),
+    path.join(__dirname, 'src/domain/markdown-worker.ts'),
+    path.join(__dirname, 'src/workers/file-probe-worker.ts'),
+    path.join(__dirname, 'src/workers/file-send-worker.ts'),
+    path.join(__dirname, 'src/workers/file-receive-worker.ts'),
+  ],
+  outdir: OUT_DIR,
+  target: 'browser',
+  format: 'esm',
+  development: !isProd,
+  cssTarget: ['chrome159', 'firefox162', 'safari27.3'],
+  splitting: isProd,
+  minify: isProd,
+  sourcemap: isProd ? 'none' : 'linked',
+  publicPath: '/',
+  naming: { entry: assetName, chunk: assetName, asset: assetName },
+  define: {
+    __UNSEEN_WS_URL__: JSON.stringify(wsUrl),
+    __UNSEEN_DEV__: JSON.stringify(!isProd),
+    __UNSEEN_VERSION__: JSON.stringify(releaseSha),
+  },
+  plugins: isProd ? [stripTestIdPlugin] : [],
+};
+
 const buildOnce = async (): Promise<void> => {
   cleanOutDir();
 
-  const result = await Bun.build({
-    entrypoints: [
-      path.join(__dirname, 'src/main.ts'),
-      path.join(__dirname, 'src/styles/core.css'),
-      path.join(__dirname, 'src/domain/markdown-worker.ts'),
-      path.join(__dirname, 'src/workers/file-probe-worker.ts'),
-      path.join(__dirname, 'src/workers/file-send-worker.ts'),
-      path.join(__dirname, 'src/workers/file-receive-worker.ts'),
-    ],
-    outdir: OUT_DIR,
-    target: 'browser',
-    format: 'esm',
-    splitting: isProd,
-    minify: isProd,
-    sourcemap: isProd ? 'none' : 'linked',
-    publicPath: '/',
-    naming: {
-      entry: isProd ? `${ASSETS_DIR}/[name]-[hash].[ext]` : `${ASSETS_DIR}/[name].[ext]`,
-      chunk: isProd ? `${ASSETS_DIR}/[name]-[hash].[ext]` : `${ASSETS_DIR}/[name].[ext]`,
-      asset: isProd ? `${ASSETS_DIR}/[name]-[hash].[ext]` : `${ASSETS_DIR}/[name].[ext]`,
-    },
-    define: {
-      __UNSEEN_WS_URL__: JSON.stringify(wsUrl),
-      __UNSEEN_DEV__: JSON.stringify(!isProd),
-      __UNSEEN_VERSION__: JSON.stringify(releaseSha),
-    },
-    plugins: isProd ? [stripTestIdPlugin] : [],
-  });
+  const result = await Bun.build(buildConfig);
 
   if (!result.success) {
     for (const log of result.logs) {
@@ -330,15 +349,20 @@ const buildOnce = async (): Promise<void> => {
     throw new Error('build failed');
   }
 
-  const jsEntry = result.outputs.find(
-    (output) =>
-      output.kind === 'entry-point' &&
-      output.path.endsWith('.js') &&
-      path.basename(output.path).startsWith('main'),
-  );
-  if (jsEntry === undefined) {
-    throw new Error('no main JS entry-point in build output');
-  }
+  const findEntry = (name: string): Bun.BuildArtifact => {
+    const entry = result.outputs.find(
+      (output) =>
+        output.kind === 'entry-point' &&
+        output.path.endsWith('.js') &&
+        path.basename(output.path).startsWith(name),
+    );
+    if (entry === undefined) {
+      throw new Error(`no ${name} JS entry-point in build output`);
+    }
+    return entry;
+  };
+  const jsEntry = findEntry('main');
+  const themeEntry = findEntry('theme');
   const cssEntry = result.outputs.find(
     (output) => output.kind === 'asset' && output.path.endsWith('.css'),
   );
@@ -367,11 +391,21 @@ const buildOnce = async (): Promise<void> => {
       : `${preloadLinks}\n    ${renderScriptTag(resolvedJs)}`;
 
   const stylesHtml = renderStyleTag(resolvedCss);
+  const themeHtml = renderScriptTag(
+    await resolve(themeEntry.path, sources),
+    ' async blocking="render"',
+  );
 
-  await renderShell('index.html', stylesHtml, bundleHtml);
-  await renderShell('r402.html', stylesHtml, bundleHtml);
+  await renderShell('index.html', themeHtml, stylesHtml, bundleHtml);
+  await renderShell('r402.html', themeHtml, stylesHtml, bundleHtml);
 
-  for (const fileName of ['favicon.svg', 'robots.txt', 'sitemap.xml', 'og-image.png']) {
+  for (const fileName of [
+    'favicon.svg',
+    'apple-touch-icon.png',
+    'robots.txt',
+    'sitemap.xml',
+    'og-image.png',
+  ]) {
     const src = await Bun.file(path.join(__dirname, 'src/assets', fileName)).bytes();
     await Bun.write(path.join(OUT_DIR, fileName), src);
   }

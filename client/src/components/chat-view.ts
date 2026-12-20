@@ -1,6 +1,6 @@
 import type { Bytes } from '@unseen/shared/crypto/encoding.ts';
 import { MAX_BODY_BYTES, MAX_FILE_SIZE_BYTES } from '@unseen/shared/limits.ts';
-import { html, LitElement, nothing, svg, type TemplateResult } from 'lit';
+import { html, LitElement, nothing, type TemplateResult } from 'lit';
 
 import { isPrfCapable } from '../domain/capability.ts';
 import { browserClock } from '../domain/clock.ts';
@@ -34,8 +34,8 @@ import {
 import {
   peerMode,
   reconnectAttemptAtMs,
-  type SessionState,
   sessionMode,
+  type SessionState,
   sessionState,
 } from '../state/session-state.ts';
 import {
@@ -45,6 +45,7 @@ import {
   runOpfsCapabilityProbe,
 } from '../storage/opfs-transfers.ts';
 import type { FileBubbleState } from './file-bubble.ts';
+import { icon } from './icons.ts';
 import { versionStamp } from './version-stamp.ts';
 import './message-content.ts';
 import './chat-header.ts';
@@ -52,29 +53,6 @@ import './burn-button.ts';
 import './language-toggle.ts';
 import './sas-badge.ts';
 import './file-bubble.ts';
-
-const lockIcon = svg`
-  <rect x="4.5" y="9" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-`;
-
-const clockIcon = svg`
-  <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path d="M10 6.5V10l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
-
-const copyIcon = svg`
-  <rect x="3.5" y="5.5" width="7.5" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <rect x="6" y="3" width="7.5" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>
-`;
-
-const checkIcon = svg`
-  <path d="M4 8.5l3 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
-
-const paperclipIcon = svg`
-  <path d="M14.5 7.5 7.5 14.5a3.5 3.5 0 0 1-4.95-4.95L10 2a2.4 2.4 0 0 1 3.4 3.4L6 12.8a1.3 1.3 0 1 1-1.8-1.8L10.5 4.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
 
 const COPY_CONFIRMED_MS = 1500;
 
@@ -107,6 +85,7 @@ const SYSTEM_EVENT_KEYS: Record<SystemMessage['event'], string> = {
   session_started: 'chat.system.sessionStarted',
   peer_disconnected: 'chat.system.peerDisconnected',
   peer_reconnected: 'chat.system.peerReconnected',
+  texts_undelivered: 'chat.system.textsUndelivered',
   session_ended: 'chat.system.sessionEnded',
   duplicate_tab_blocked: 'errors.duplicateTab',
   mode_downgraded_to_ram: 'chat.system.modeDowngradedToRam',
@@ -142,6 +121,7 @@ export class ChatView extends LitElement {
   #draft = '';
   #draftTooLong = false;
   #autoScrollAtBottom = true;
+  #pinnedExtent = 0;
   #unreadBelowViewport = 0;
   #lastMessageCount = 0;
 
@@ -261,7 +241,12 @@ export class ChatView extends LitElement {
     if (!(target instanceof HTMLElement)) {
       return;
     }
-    const distanceFromBottom = target.scrollHeight - (target.scrollTop + target.clientHeight);
+    const extent = target.scrollHeight - target.clientHeight;
+    // the feed itself changed size: the resize observer takes it back to the end
+    if (this.#autoScrollAtBottom && extent !== this.#pinnedExtent) {
+      return;
+    }
+    const distanceFromBottom = extent - target.scrollTop;
     const atBottom = distanceFromBottom <= AUTO_SCROLL_THRESHOLD_PX;
     if (atBottom !== this.#autoScrollAtBottom) {
       this.#autoScrollAtBottom = atBottom;
@@ -299,8 +284,12 @@ export class ChatView extends LitElement {
     if (!this.#autoScrollAtBottom) {
       return;
     }
-    const sentinel = this.querySelector<HTMLElement>('.chat__sentinel');
-    sentinel?.scrollIntoView({ block: 'end', behavior: 'instant' });
+    const feed = this.querySelector<HTMLElement>('.chat__feed');
+    if (feed === null) {
+      return;
+    }
+    this.#pinnedExtent = feed.scrollHeight - feed.clientHeight;
+    feed.scrollTo({ top: this.#pinnedExtent, behavior: 'instant' });
   }
 
   async #bootSession(): Promise<void> {
@@ -371,6 +360,12 @@ export class ChatView extends LitElement {
     this.#sendDraft();
   };
 
+  readonly #keepFieldFocus = (event: MouseEvent): void => {
+    if (event.target instanceof Element && event.target.closest('button') !== null) {
+      event.preventDefault();
+    }
+  };
+
   readonly #onSend = (): void => {
     this.#sendDraft();
   };
@@ -386,13 +381,9 @@ export class ChatView extends LitElement {
     const attached = this.#attachedFile;
     const file = attached?.file;
     if (body !== '') {
-      void this.#session.send(body);
-      this.#draft = '';
-      const textarea = this.querySelector<HTMLTextAreaElement>('textarea.composer__field');
-      if (textarea !== null) {
-        textarea.value = '';
-        textarea.focus();
-      }
+      void this.#sendText(this.#session, body);
+      this.#setDraft('');
+      this.querySelector<HTMLTextAreaElement>('textarea.composer__field')?.focus();
     }
     if (file !== undefined) {
       if (transferActive.value !== null || incomingActive.value !== null) {
@@ -403,6 +394,23 @@ export class ChatView extends LitElement {
       void this.#session.sendFile(file);
       this.requestUpdate();
     }
+  }
+
+  async #sendText(session: RunningSession, body: string): Promise<void> {
+    if (await session.send(body)) {
+      return;
+    }
+    this.#setDraft(this.#draft === '' ? body : `${body}\n${this.#draft}`);
+  }
+
+  #setDraft(value: string): void {
+    this.#draft = value;
+    this.#draftTooLong = draftByteLength(value.trim()) > MAX_BODY_BYTES;
+    const textarea = this.querySelector<HTMLTextAreaElement>('textarea.composer__field');
+    if (textarea !== null) {
+      textarea.value = value;
+    }
+    this.requestUpdate();
   }
 
   readonly #onCopyLink = async (): Promise<void> => {
@@ -619,7 +627,7 @@ export class ChatView extends LitElement {
         <span
           >${before}<button
             type="button"
-            class="chat__system-action-inline"
+            class="link"
             data-testid="mode-upgrade-invite-action"
             @click=${this.#onUpgradeRequested}
           >
@@ -648,19 +656,13 @@ export class ChatView extends LitElement {
           ><a href=${url} data-testid="invite-link" @click=${this.#onLinkClick}>${linkText}</a
           >${after}<button
             type="button"
-            class=${
-              this.#copyConfirmed
-                ? 'chat__invite-copy chat__invite-copy--copied'
-                : 'chat__invite-copy'
-            }
+            class=${`icon-button chat__invite-copy ${this.#copyConfirmed ? 'chat__invite-copy--copied' : ''}`}
             data-testid="copy-link"
             aria-label=${t('chat.system.copyLink')}
             data-tooltip=${t('chat.system.copyLink')}
             @click=${this.#onCopyLink}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              ${this.#copyConfirmed ? checkIcon : copyIcon}
-            </svg>
+            ${icon(this.#copyConfirmed ? 'check' : 'copy')}
           </button></span
         >
       </li>
@@ -725,27 +727,27 @@ export class ChatView extends LitElement {
       return html`
         <button
           type="button"
-          class="composer__attach"
+          class="icon-button icon-button--md"
           data-testid="composer-attach"
           aria-label=${t('chat.fileTransfer.attachAria')}
           aria-description=${state.tooltip}
           data-tooltip=${state.tooltip}
           disabled
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">${paperclipIcon}</svg>
+          ${icon('clip')}
         </button>
       `;
     }
     return html`
       <button
         type="button"
-        class="composer__attach"
+        class="icon-button icon-button--md"
         data-testid="composer-attach"
         aria-label=${t('chat.fileTransfer.attachAria')}
         data-tooltip=${t('chat.fileTransfer.attachAria')}
         @click=${this.#onAttachClick}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">${paperclipIcon}</svg>
+        ${icon('clip')}
       </button>
     `;
   }
@@ -762,22 +764,13 @@ export class ChatView extends LitElement {
         <span class="composer__file-size">${formatSize(file.size)}</span>
         <button
           type="button"
-          class="composer__file-remove"
+          class="icon-button icon-button--md icon-button--danger"
           data-testid="attached-remove"
           aria-label=${t('chat.fileTransfer.removeAttachment')}
           data-tooltip=${t('chat.fileTransfer.removeAttachment')}
           @click=${this.#onRemoveAttached}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M5.5 5.5v6M8 5.5v6M10.5 5.5v6M3 3.5h10M6 3.5V2.5h4V3.5M4.5 3.5l.5 10h6l.5-10"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </svg>
+          ${icon('trash')}
         </button>
       </div>
     `;
@@ -788,6 +781,7 @@ export class ChatView extends LitElement {
     return html`
       <div
         class="composer"
+        @mousedown=${this.#keepFieldFocus}
         @dragover=${this.#onDragOver}
         @drop=${this.#onDrop}
         @paste=${this.#onPaste}
@@ -813,7 +807,7 @@ export class ChatView extends LitElement {
           ></textarea>
           <button
             type="button"
-            class="composer__send"
+            class="button button--primary composer__send"
             data-testid="send"
             ?disabled=${!enabled || this.#draftTooLong}
             aria-description=${this.#draftTooLong ? t('chat.composerTooLong') : nothing}
@@ -899,16 +893,12 @@ export class ChatView extends LitElement {
         <div class="chat__footer-row">
           <div class="chat__signals">
             <span class="chat__signal">
-              <svg class="chat__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-                ${lockIcon}
-              </svg>
+              ${icon('lock')}
               <span>${t('landing.signalEncrypted')}</span>
             </span>
             <span class="chat__signal-sep" aria-hidden="true">|</span>
             <span class="chat__signal">
-              <svg class="chat__signal-icon" viewBox="0 0 20 20" aria-hidden="true">
-                ${clockIcon}
-              </svg>
+              ${icon('clock')}
               <span>${t('landing.signalOneTime')}</span>
             </span>
           </div>
@@ -926,7 +916,7 @@ export class ChatView extends LitElement {
         <div class="chat__resume-locked-actions">
           <button
             type="button"
-            class="chat__resume-locked-action chat__resume-locked-action--primary"
+            class="button button--primary"
             data-testid="resume-locked-retry"
             @click=${this.#onRetryResume}
           >
@@ -934,7 +924,7 @@ export class ChatView extends LitElement {
           </button>
           <button
             type="button"
-            class="chat__resume-locked-action chat__resume-locked-action--secondary"
+            class="button button--secondary"
             data-testid="resume-locked-end"
             @click=${this.#onEndLockedSession}
           >
@@ -994,10 +984,11 @@ export class ChatView extends LitElement {
         <chat-header .prfCapable=${this.#prfCapable}></chat-header>
         <div class="chat__card">
           <div class="chat__card-top">
+            ${ending ? this.#renderPlaceholder() : nothing}
             ${
               sasPanelVisible
                 ? html`<sas-badge class="chat__sas" .sas=${this.#sas}></sas-badge>`
-                : html`<span class="chat__sas chat__sas--placeholder"></span>`
+                : nothing
             }
             ${
               burnVisible
@@ -1006,7 +997,7 @@ export class ChatView extends LitElement {
             }
           </div>
           <hr class="chat__card-divider" />
-          ${this.#renderPlaceholder()}
+          ${ending ? nothing : this.#renderPlaceholder()}
           <ul
             class="chat__feed"
             role="log"
@@ -1029,7 +1020,7 @@ export class ChatView extends LitElement {
             unread > 0 && !this.#autoScrollAtBottom
               ? html`<button
                   type="button"
-                  class="chat__new-badge"
+                  class="button button--sm button--primary chat__new-badge"
                   data-testid="auto-scroll-badge"
                   @click=${this.#onJumpToBottom}
                 >

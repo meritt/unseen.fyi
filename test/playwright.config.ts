@@ -2,11 +2,12 @@ import { defineConfig, devices } from '@playwright/test';
 
 const CLIENT_PORT = 5173;
 const SERVER_PORT = 3001;
+const isCI = process.env.CI !== undefined;
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: process.env.CI ? 60_000 : 30_000,
-  retries: process.env.CI ? 2 : 0,
+  timeout: isCI ? 60_000 : 30_000,
+  retries: isCI ? 2 : 0,
   fullyParallel: false,
   reporter: 'line',
   use: {

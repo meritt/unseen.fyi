@@ -2,7 +2,7 @@ import { hexEncode } from '@unseen/shared/crypto/encoding.ts';
 import { html, LitElement } from 'lit';
 
 import { lang } from '../i18n/lang.ts';
-import { sasEntryForByte } from '../i18n/sas-emoji.ts';
+import { sasEntryForByte, sasNameForByte } from '../i18n/sas-emoji.ts';
 
 export class SasBadge extends LitElement {
   static override properties = {
@@ -11,8 +11,8 @@ export class SasBadge extends LitElement {
 
   declare sas: Uint8Array<ArrayBuffer> | undefined;
 
-  #announceTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
   #readback = '';
+  #announced = '';
   #subs?: AbortController;
 
   protected override createRenderRoot(): HTMLElement {
@@ -29,32 +29,18 @@ export class SasBadge extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#subs?.abort();
-    if (this.#announceTimer !== undefined) {
-      globalThis.clearTimeout(this.#announceTimer);
-      this.#announceTimer = undefined;
-    }
+  }
+
+  override willUpdate(): void {
+    const names = Array.from(this.sas ?? [], (byte) => sasNameForByte(byte));
+    this.#readback = new Intl.ListFormat(lang.value, { style: 'long', type: 'unit' }).format(names);
   }
 
   override updated(): void {
-    if (this.sas === undefined) {
-      this.#readback = '';
-      return;
+    if (this.#readback !== '' && this.#readback !== this.#announced) {
+      this.ariaNotify?.(this.#readback, { priority: 'high' });
     }
-    if (this.#announceTimer !== undefined) {
-      globalThis.clearTimeout(this.#announceTimer);
-    }
-    const names = [...this.sas].map((byte) => this.#localizedName(byte));
-    const readback = new Intl.ListFormat(lang.value, { style: 'long', type: 'unit' }).format(names);
-    const STAGE_DELAY_MS = 150;
-    this.#announceTimer = globalThis.setTimeout(() => {
-      this.#readback = readback;
-      this.requestUpdate();
-    }, STAGE_DELAY_MS);
-  }
-
-  #localizedName(byte: number): string {
-    const entry = sasEntryForByte(byte);
-    return lang.value === 'ru' ? entry.ru : entry.en;
+    this.#announced = this.#readback;
   }
 
   override render(): unknown {
@@ -69,11 +55,11 @@ export class SasBadge extends LitElement {
               <span class="sas-badge__emoji" aria-hidden="true"
                 >${sasEntryForByte(byte).emoji}</span
               >
-              <figcaption class="sas-badge__caption">${this.#localizedName(byte)}</figcaption>
+              <figcaption class="sas-badge__caption">${sasNameForByte(byte)}</figcaption>
             </figure>
           `,
         )}
-        <span class="sr-only" aria-live="polite" data-testid="sas-readback">${this.#readback}</span>
+        <span class="sr-only" data-testid="sas-readback">${this.#readback}</span>
       </div>
     `;
   }

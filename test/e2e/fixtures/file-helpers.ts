@@ -80,6 +80,7 @@ export const waitForFileTransferReady = async (page: Page): Promise<void> => {
       const dir = hook?.fileState?.currentOpaqueDir?.value;
       return ready && typeof dir === 'string';
     },
+    undefined,
     { timeout: 10_000 },
   );
 };

@@ -49,6 +49,9 @@ type Bucket = {
   lastRefillMs: number;
 };
 
+const refill = (bucket: Bucket, { limit, refillPerSec }: ActionLimits, now: number): number =>
+  Math.min(limit, bucket.tokens + ((now - bucket.lastRefillMs) / 1000) * refillPerSec);
+
 export type IpLimiter = {
   check: (ip: string, action: IpAction) => boolean;
   gc: (now?: number) => void;
@@ -75,13 +78,7 @@ export const createIpLimiter = (limits: IpLimiterConfig = DEFAULT_IP_LIMITS): Ip
         map.delete(oldest);
       }
     }
-    const tokens = (() => {
-      if (bucket === undefined) {
-        return actionLimits.limit;
-      }
-      const elapsedSec = (now - bucket.lastRefillMs) / 1000;
-      return Math.min(actionLimits.limit, bucket.tokens + elapsedSec * actionLimits.refillPerSec);
-    })();
+    const tokens = bucket === undefined ? actionLimits.limit : refill(bucket, actionLimits, now);
     if (tokens < 1) {
       map.set(key, { tokens, lastRefillMs: now });
       return false;

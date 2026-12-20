@@ -95,7 +95,7 @@ test('opaque-lock-name: navigator.locks.request is invoked with a name that does
     );
     expect(captured.length).toBeGreaterThanOrEqual(1);
     for (const name of captured) {
-      expect(name).toMatch(/^[\w-]{11}$/);
+      expect(name).toMatch(/^[\w-]{11}$/u);
       expect(name.toLowerCase()).not.toContain('unseen');
       expect(name.toLowerCase()).not.toContain('session');
       expect(name.toLowerCase()).not.toContain('room');

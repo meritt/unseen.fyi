@@ -1,6 +1,6 @@
 {
   "name": "unseen",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "End-to-end encrypted one-on-one chat over a Bun relay",
   "keywords": [
@@ -33,35 +33,34 @@
   ],
   "type": "module",
   "scripts": {
-    "ci": "bun run format:check && bun run lint && bun run typecheck && bun run audit && bun run test && bun run perf:bundle-size",
+    "ci": "bun run format:check && bun run lint && bun run typecheck && bun run audit && bun run test && bun run perf:bundle-size && bun run build:relay && bun run test:relay",
     "audit": "bun audit --prod && bun audit --audit-level=high",
-    "lint": "oxlint --type-aware",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
     "typecheck": "bun check -p shared && bun check -p client && bun check -p server && bun check",
-    "test": "bun test shared client server --preload ./client/test/_helpers/dom-globals.ts --parallel",
-    "test:e2e": "playwright test --config=test/playwright.config.ts",
+    "test": "bun test shared client server --parallel",
+    "test:e2e": "NODE_ENV=production UNSEEN_WS_URL=/ws bun run build:client && bun run build:relay && playwright test --config=test/playwright.config.ts",
+    "test:relay": "bun run server/test/smoke.ts dist/unseen",
     "build:client": "bun run --cwd client build.ts",
-    "dev:server": "BUN_FEATURE_FLAG_NO_ORPHANS=1 UNSEEN_ALLOWED_ORIGINS=http://localhost:5173 bun run server/src/index.ts",
-    "dev:client": "BUN_FEATURE_FLAG_NO_ORPHANS=1 bun run --cwd client dev-server.ts",
+    "build:relay": "bun compile --trim --production --asset client/dist --disallow-code-generation-from-strings=strict server/src/index.ts --outfile dist/unseen",
+    "dev:server": "UNSEEN_ALLOWED_ORIGINS=http://localhost:5173 bun --no-orphans run server/src/index.ts",
+    "dev:client": "bun --no-orphans run --cwd client dev-server.ts",
     "perf:bundle-size": "NODE_ENV=production UNSEEN_WS_URL=/ws bun run --cwd client build.ts && bun run test/perf/bundle-size.ts",
-    "perf:lighthouse": "BUN_FEATURE_FLAG_NO_ORPHANS=1 bun run test/perf/lighthouse.ts"
+    "perf:lighthouse": "bun --no-orphans run test/perf/lighthouse.ts"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "1.64.1",
-    "@types/bun": "1.4.4",
-    "chrome-launcher": "^1.2.2",
-    "lighthouse": "^13.6.0",
-    "oxfmt": "0.76.0",
-    "oxlint": "1.91.0",
-    "oxlint-tsgolint": "7.0.2006"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/bun": "1.5.0",
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.9.1"
   },
   "overrides": {
-    "playwright-core": "1.64.1"
+    "playwright-core": "1.66.1"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }

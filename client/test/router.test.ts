@@ -9,7 +9,7 @@ const fakeLocation = (pathname: string, hash = ''): Location =>
 
 describe('parseLocation', () => {
   test('landing when pathname is root', () => {
-    expect(parseLocation(fakeLocation('/'))).toEqual({ kind: 'landing' });
+    expect(parseLocation(fakeLocation('/'))).toStrictEqual({ kind: 'landing' });
   });
 
   test('chat with secret when /r402 and hash is a 43-char base64url', () => {
@@ -20,20 +20,22 @@ describe('parseLocation', () => {
     if (route.kind !== 'chat') {
       throw new Error(`expected chat, got ${route.kind}`);
     }
-    expect(route.secret).toEqual(secret);
+    expect(route.secret).toStrictEqual(secret);
   });
 
   test('invalid for any other pathname', () => {
-    expect(parseLocation(fakeLocation('/foo'))).toEqual({ kind: 'invalid' });
-    expect(parseLocation(fakeLocation('/r402/x'))).toEqual({ kind: 'invalid' });
+    expect(parseLocation(fakeLocation('/foo'))).toStrictEqual({ kind: 'invalid' });
+    expect(parseLocation(fakeLocation('/r402/x'))).toStrictEqual({ kind: 'invalid' });
   });
 
   test('invalid when hash length is wrong', () => {
-    expect(parseLocation(fakeLocation('/r402'))).toEqual({ kind: 'invalid' });
-    expect(parseLocation(fakeLocation('/r402', '#short'))).toEqual({ kind: 'invalid' });
+    expect(parseLocation(fakeLocation('/r402'))).toStrictEqual({ kind: 'invalid' });
+    expect(parseLocation(fakeLocation('/r402', '#short'))).toStrictEqual({ kind: 'invalid' });
   });
 
   test('invalid when base64url is malformed', () => {
-    expect(parseLocation(fakeLocation('/r402', `#${'!'.repeat(43)}`))).toEqual({ kind: 'invalid' });
+    expect(parseLocation(fakeLocation('/r402', `#${'!'.repeat(43)}`))).toStrictEqual({
+      kind: 'invalid',
+    });
   });
 });

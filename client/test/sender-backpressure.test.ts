@@ -100,12 +100,12 @@ const driveToSending = async (
   return { worker: mock, tid };
 };
 
-beforeEach(() => {
-  resetFileStateOnTerminate();
+beforeEach(async () => {
+  await resetFileStateOnTerminate();
 });
 
-afterEach(() => {
-  resetFileStateOnTerminate();
+afterEach(async () => {
+  await resetFileStateOnTerminate();
 });
 
 describe('runSendLoop backpressure', () => {
@@ -157,7 +157,7 @@ describe('runSendLoop backpressure', () => {
       data: new ArrayBuffer(8 + 4 + 100),
     });
     await sleep(80);
-    expect(h.frames.length).toBe(0);
+    expect(h.frames).toHaveLength(0);
     expect(transferActive.value?.phase).toBe('sending');
   });
 });

@@ -1,4 +1,4 @@
-type Dict = {
+export type Dict = {
   readonly landing: {
     readonly title: string;
     readonly tagline: string;
@@ -11,7 +11,6 @@ type Dict = {
     readonly composerPlaceholder: string;
     readonly composerTooLong: string;
     readonly sendButton: string;
-    readonly sasComparePrompt: string;
     readonly earlierRemoved: string;
     readonly newMessages: string;
     readonly system: {
@@ -21,6 +20,7 @@ type Dict = {
       readonly sessionStarted: string;
       readonly peerDisconnected: string;
       readonly peerReconnected: string;
+      readonly textsUndelivered: string;
       readonly sessionEnded: string;
       readonly modeDowngradedToRam: string;
       readonly modeUpgradedLocally: string;
@@ -48,14 +48,11 @@ type Dict = {
       readonly end: string;
     };
     readonly mode: {
-      readonly statusRam: string;
       readonly statusPrf: string;
       readonly statusHardened: string;
     };
     readonly upgrade: {
       readonly button: string;
-      readonly peerInvitedAccept: string;
-      readonly peerInvitedDismiss: string;
     };
     readonly fileTransfer: {
       readonly attachAria: string;
@@ -67,7 +64,7 @@ type Dict = {
       readonly cancel: string;
       readonly downloadAria: string;
       readonly cancelled: string;
-      readonly failed: { readonly sender: string; readonly receiver: string };
+      readonly failed: { readonly sender: string };
       readonly peerUnavailable: string;
       readonly unavailable: string;
       readonly sessionCapReached: string;
@@ -79,24 +76,19 @@ type Dict = {
     readonly burnShort: string;
   };
   readonly panic: {
-    readonly title: string;
-    readonly body: string;
     readonly confirm: string;
-    readonly cancel: string;
   };
   readonly langToggle: {
     readonly label: string;
-    readonly en: string;
-    readonly ru: string;
+  };
+  readonly themeToggle: {
+    readonly label: string;
+    readonly light: string;
+    readonly system: string;
+    readonly dark: string;
   };
   readonly errors: {
     readonly duplicateTab: string;
-  };
-  readonly md: {
-    readonly tooComplex: string;
-  };
-  readonly time: {
-    readonly justNow: string;
   };
 };
 
@@ -113,25 +105,25 @@ export const en: Dict = {
     composerPlaceholder: 'Type a message',
     composerTooLong: 'Message too long',
     sendButton: 'Send',
-    sasComparePrompt: 'Compare these emojis to make sure you’re talking to the right person.',
-    earlierRemoved: 'Earlier messages removed.',
+    earlierRemoved: 'Earlier messages removed',
     newMessages: '{count} new ↓',
     system: {
-      waitingForPeer: 'Waiting for the other person to join by [link].',
+      waitingForPeer: 'Waiting for the other person to join by [link]',
       linkLabel: 'link',
       copyLink: 'Copy',
       sessionStarted: 'Session started. Messages disappear after this session.',
       peerDisconnected: 'The other person disconnected',
       peerReconnected: 'The other person is back',
+      textsUndelivered: 'Your last messages were not delivered. Send them again.',
       sessionEnded: 'Session ended',
-      modeDowngradedToRam: 'Continuing without a passkey — messages will be lost on refresh.',
-      modeUpgradedLocally: 'Your side of the session is now protected.',
-      peerModeUpgraded: 'The other person protected their side of the session.',
-      modeUpgradeInvited: 'Peer protected their side. [action].',
+      modeDowngradedToRam: 'Continuing without a passkey — messages will be lost on refresh',
+      modeUpgradedLocally: 'Your side of the session is now protected',
+      peerModeUpgraded: 'The other person protected their side of the session',
+      modeUpgradeInvited: 'The other person protected their side. [action].',
       modeUpgradeInvitedAction: 'Protect yours',
-      modeUpgradeDismissedByUser: 'Protect-session prompt dismissed.',
+      modeUpgradeDismissedByUser: 'Protect-session prompt dismissed',
       modeUpgradeFailed: 'Could not protect the session. Stayed in current mode.',
-      sessionHardened: 'Session strengthened.',
+      sessionHardened: 'Session strengthened',
     },
     placeholder: {
       connecting: 'Connecting…',
@@ -150,18 +142,15 @@ export const en: Dict = {
       end: 'End session',
     },
     mode: {
-      statusRam: 'History lives in this tab only',
       statusPrf: 'This tab survives reload',
       statusHardened: 'Session strengthened',
     },
     upgrade: {
       button: 'Protect session',
-      peerInvitedAccept: 'Protect',
-      peerInvitedDismiss: 'Not now',
     },
     fileTransfer: {
       attachAria: 'Attach a file',
-      removeAttachment: 'Remove',
+      removeAttachment: 'Remove attachment',
       initializing: 'Preparing…',
       busyAnotherTransfer: 'Another transfer in progress',
       accept: 'Accept',
@@ -171,11 +160,10 @@ export const en: Dict = {
       cancelled: 'Transfer cancelled',
       failed: {
         sender: 'Could not send file. Try again.',
-        receiver: 'Could not receive file.',
       },
-      peerUnavailable: 'Peer can’t receive files',
+      peerUnavailable: 'The other person can’t receive files',
       unavailable: 'File no longer available',
-      sessionCapReached: 'File transfer limit reached for this session.',
+      sessionCapReached: 'File transfer limit reached for this session',
       percent: '{percent}%',
     },
   },
@@ -184,25 +172,18 @@ export const en: Dict = {
     burnShort: 'Burn',
   },
   panic: {
-    title: 'Destroy this session',
-    body: 'This closes the connection and erases all keys. Recovery is impossible. Continue?',
     confirm: 'Burn',
-    cancel: 'Cancel',
   },
   langToggle: {
     label: 'Language',
-    en: 'EN',
-    ru: 'RU',
+  },
+  themeToggle: {
+    label: 'Theme',
+    light: 'Light',
+    system: 'System',
+    dark: 'Dark',
   },
   errors: {
-    duplicateTab: 'This session is already open in another tab.',
-  },
-  md: {
-    tooComplex: 'too complex to render',
-  },
-  time: {
-    justNow: 'just now',
+    duplicateTab: 'This session is already open in another tab',
   },
 };
-
-export type { Dict };

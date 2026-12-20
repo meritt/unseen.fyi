@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 
+import { CHUNK_DATA_MAX_BYTES, FILE_WINDOW_BYTES } from '@unseen/shared/limits.ts';
+import { decodeServerFrame } from '@unseen/shared/wire/codec.ts';
 import type { PlaintextEnvelope } from '@unseen/shared/wire/envelope.ts';
+import { CHUNK_HEADER_BYTES, TID_BYTES } from '@unseen/shared/wire/file-frame.ts';
 
 import { createFileReceiver, type FileReceiverDeps } from '../src/domain/file-receive.ts';
 import {
@@ -16,6 +19,7 @@ import {
 import type { ReceiveState } from '../src/domain/receive.ts';
 import { clearMessages, type SystemEventKind } from '../src/state/message-log.ts';
 import { currentOpaqueDir } from '../src/storage/opfs-transfers.ts';
+import { reserveChunkAndEncrypt } from './_helpers/reserve-encrypt.ts';
 
 class MockWorker extends EventTarget {
   public readonly outbox: Array<{ readonly kind: string; readonly data?: unknown }> = [];
@@ -73,16 +77,16 @@ const makeDeps = (
   return { deps, envelopes, events };
 };
 
-beforeEach(() => {
-  resetFileStateOnTerminate();
+beforeEach(async () => {
+  await resetFileStateOnTerminate();
   clearMessages();
   fileTransferSupported.value = true;
   fileTransferReady.value = true;
   currentOpaqueDir.value = 'AbCdEfGhIjK';
 });
 
-afterEach(() => {
-  resetFileStateOnTerminate();
+afterEach(async () => {
+  await resetFileStateOnTerminate();
   clearMessages();
   fileTransferSupported.value = true;
   fileTransferReady.value = false;
@@ -94,7 +98,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ size: 200 * 1024 * 1024 }));
-    expect(envelopes).toEqual([
+    expect(envelopes).toStrictEqual([
       { kind: 'file_decline', tid: '1234567890abcdef', reason: 'too_large' },
     ]);
     expect(incomingActive.value).toBeNull();
@@ -104,7 +108,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ size: 0 }));
-    expect(envelopes[0]).toEqual({
+    expect(envelopes[0]).toStrictEqual({
       kind: 'file_decline',
       tid: '1234567890abcdef',
       reason: 'unsupported',
@@ -115,7 +119,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ name: '' }));
-    expect(envelopes[0]).toEqual({
+    expect(envelopes[0]).toStrictEqual({
       kind: 'file_decline',
       tid: '1234567890abcdef',
       reason: 'unsupported',
@@ -171,7 +175,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     expect(events).toContain('file_session_cap_reached');
     receiver.dispatchOffer(makeOffer({ tid: '2222222222222222', size: 1024 }));
     const capEvents = events.filter((e) => e === 'file_session_cap_reached');
-    expect(capEvents.length).toBe(1);
+    expect(capEvents).toHaveLength(1);
   });
 
   test('fileTransferSupported=false → file_decline { unsupported }', () => {
@@ -194,7 +198,7 @@ describe('dispatchOffer — pre-accept gate', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = createFileReceiver(deps, () => asWorker(new MockWorker()));
     receiver.dispatchOffer(makeOffer({ name: 'photo.png', size: 4096 }));
-    expect(envelopes).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
     expect(incomingActive.value).toMatchObject({
       phase: 'offer-pending',
       name: 'photo.png',
@@ -224,7 +228,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     worker.simulateMessage({ kind: 'ready' });
     await acceptPromise;
     expect(worker.outbox[0]?.kind).toBe('init');
-    expect(envelopes).toEqual([{ kind: 'file_accept', tid }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_accept', tid }]);
     expect(incomingActive.value?.phase).toBe('receiving');
   });
 
@@ -241,12 +245,12 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const first = receiver.acceptOffer();
     const second = receiver.acceptOffer();
     await Bun.sleep(0);
-    expect(workers.length).toBe(1);
+    expect(workers).toHaveLength(1);
     workers[0]?.simulateMessage({ kind: 'ready' });
     await Promise.all([first, second]);
 
-    expect(workers.length).toBe(1);
-    expect(envelopes).toEqual([{ kind: 'file_accept', tid }]);
+    expect(workers).toHaveLength(1);
+    expect(envelopes).toStrictEqual([{ kind: 'file_accept', tid }]);
     expect(incomingActive.value?.phase).toBe('receiving');
   });
 
@@ -254,7 +258,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = setupOfferPending(deps, new MockWorker());
     receiver.declineOffer();
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
     expect(incomingActive.value).toBeNull();
   });
 
@@ -292,7 +296,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
       side: 'receiver',
       reason: 'user_aborted',
     });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
     expect(incomingActive.value?.phase).toBe('offer-pending');
   });
 
@@ -300,7 +304,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const { deps, envelopes } = makeDeps();
     const receiver = setupOfferPending(deps, new MockWorker());
     receiver.cancelActive();
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'user_rejected' }]);
     expect(incomingActive.value).toBeNull();
   });
 
@@ -342,7 +346,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     expect(worker.terminated).toBe(true);
     expect(envelopes.some((envelope) => envelope.kind === 'file_accept')).toBe(false);
     expect(incomingActive.value).toBeNull();
-    expect(events).toEqual(['file_transfer_cancelled']);
+    expect(events).toStrictEqual(['file_transfer_cancelled']);
   });
 
   test('acceptOffer with currentOpaqueDir=undefined → file_decline { unsupported }', async () => {
@@ -350,7 +354,7 @@ describe('acceptOffer / declineOffer / cancel', () => {
     const receiver = setupOfferPending(deps, new MockWorker());
     currentOpaqueDir.value = undefined;
     await receiver.acceptOffer();
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
   });
 });
@@ -370,16 +374,16 @@ describe('acceptOffer — worker init failure', () => {
 
     await receiver.acceptOffer();
 
-    expect(workers.length).toBe(1);
+    expect(workers).toHaveLength(1);
     expect(workers[0]?.terminated).toBe(true);
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
 
     const tid2 = '2222222222222222';
     receiver.dispatchOffer(makeOffer({ tid: tid2, name: 'file.bin', size: 1024 }));
     const secondAccept = receiver.acceptOffer();
     await Bun.sleep(0);
-    expect(workers.length).toBe(2);
+    expect(workers).toHaveLength(2);
     workers[1]?.simulateMessage({ kind: 'ready' });
     await secondAccept;
     expect(envelopes).toContainEqual({ kind: 'file_accept', tid: tid2 });
@@ -393,10 +397,10 @@ describe('acceptOffer — worker init failure', () => {
     receiver.dispatchOffer(makeOffer({ tid, name: 'file.bin', size: 1024 }));
     const acceptPromise = receiver.acceptOffer();
     await Bun.sleep(0);
-    worker.simulateMessage({ kind: 'fatal', err: 'lock_or_opfs_failed' });
+    worker.simulateMessage({ kind: 'fatal' });
     await acceptPromise;
     expect(worker.terminated).toBe(true);
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
   });
 
@@ -410,7 +414,7 @@ describe('acceptOffer — worker init failure', () => {
     worker.dispatchEvent(new Event('error'));
     await acceptPromise;
     expect(worker.terminated).toBe(true);
-    expect(envelopes).toEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
+    expect(envelopes).toStrictEqual([{ kind: 'file_decline', tid, reason: 'unsupported' }]);
     expect(incomingActive.value).toBeNull();
   });
 });
@@ -440,7 +444,7 @@ describe('chunk path — bounds, queue cap, cancel', () => {
     const receiver = createFileReceiver(deps, () => asWorker(worker));
     installReceivingState(8692, worker);
     receiver.cancelActive();
-    expect(envelopes[0]).toEqual({
+    expect(envelopes[0]).toStrictEqual({
       kind: 'file_cancel',
       tid,
       side: 'receiver',
@@ -464,6 +468,57 @@ describe('chunk path — bounds, queue cap, cancel', () => {
     expect(worker.outbox.some((m) => m.kind === 'abort')).toBe(true);
     expect(events).toContain('file_transfer_cancelled');
     expect(incomingActive.value).toBeNull();
+  });
+});
+
+describe('receive window', () => {
+  test('a full window waits for a slow disk, and what is written is reported', async () => {
+    const tid = '1234567890abcdef';
+    const sessionKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
+    const receiveState: ReceiveState = { counterRecv: 0n, role: 'joiner', sessionKey };
+    const sendState = {
+      counterCommitted: 0n,
+      counterReserved: 0n,
+      role: 'initiator' as const,
+      sessionKey,
+    };
+    const { deps, envelopes, events } = makeDeps();
+    const worker = new MockWorker();
+    const receiver = createFileReceiver({ ...deps, getReceiveState: () => receiveState }, () =>
+      asWorker(worker),
+    );
+    receiver.dispatchOffer(makeOffer({ tid, size: 2 * FILE_WINDOW_BYTES }));
+    const accepted = receiver.acceptOffer();
+    await Bun.sleep(0);
+    worker.simulateMessage({ kind: 'ready' });
+    await accepted;
+
+    const windowChunks = Math.floor(FILE_WINDOW_BYTES / CHUNK_DATA_MAX_BYTES);
+    for (let seq = 0; seq < windowChunks; seq += 1) {
+      const plaintext = new Uint8Array(CHUNK_HEADER_BYTES + CHUNK_DATA_MAX_BYTES);
+      plaintext.set(Uint8Array.fromHex(tid));
+      new DataView(plaintext.buffer).setUint32(TID_BYTES, seq, true);
+      const frame = decodeServerFrame(await reserveChunkAndEncrypt(sendState, plaintext));
+      if (frame?.type !== 'RELAY') {
+        throw new Error('not a relay frame');
+      }
+      await receiver.dispatchChunkFrame(frame.nonce, frame.ciphertext, 'strict');
+    }
+    expect(events).toStrictEqual([]);
+    expect(incomingActive.value?.phase).toBe('receiving');
+
+    const stepChunks = Math.ceil(FILE_WINDOW_BYTES / 4 / CHUNK_DATA_MAX_BYTES);
+    for (let i = 0; i < stepChunks; i += 1) {
+      worker.simulateMessage({ kind: 'written', bytes: CHUNK_DATA_MAX_BYTES });
+    }
+    expect(envelopes).toStrictEqual([
+      { kind: 'file_accept', tid },
+      { kind: 'file_progress', tid, received_bytes: stepChunks * CHUNK_DATA_MAX_BYTES },
+    ]);
+    receiver.shutdown();
   });
 });
 
@@ -554,8 +609,8 @@ describe('dispatchComplete — early file_complete', () => {
       sender_sha256: 'd'.repeat(64),
     });
     expect(worker.outbox.some((m) => m.kind === 'finalize')).toBe(false);
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual([]);
     const live = (incomingActive as unknown as { value: IncomingState | null }).value;
     if (live?.phase !== 'receiving') {
       throw new Error('expected receiving state');
@@ -586,8 +641,8 @@ describe('dispatchComplete — early file_complete', () => {
       tid: 'fedcba9876543210',
       sender_sha256: 'c'.repeat(64),
     });
-    expect(envelopes).toEqual([]);
-    expect(events).toEqual([]);
+    expect(envelopes).toStrictEqual([]);
+    expect(events).toStrictEqual([]);
     const live = (incomingActive as unknown as { value: IncomingState | null }).value;
     expect(live?.tid).toBe(tid);
   });

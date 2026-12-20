@@ -3,12 +3,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { decodeServerFrame } from '@unseen/shared/wire/codec.ts';
 
 import { type Config, loadConfig } from '../src/config.ts';
-import { createMetricsCounters } from '../src/metrics/counters.ts';
+import { createMetricsCounters, type MetricsCounters } from '../src/metrics/counters.ts';
 import { createIpLimiter } from '../src/ratelimit/ip-limiter.ts';
 import { createRoomRegistry } from '../src/room/registry.ts';
 import { WS_CLOSE_POLICY_VIOLATION } from '../src/room/send.ts';
-import { startServer, type StartedServer } from '../src/server.ts';
-import { createHandlers } from '../src/wire/handlers.ts';
+import { type StartedServer, startServer } from '../src/server.ts';
+import { createHandlers, type Handlers } from '../src/wire/handlers.ts';
 import {
   createWs,
   opened,
@@ -70,7 +70,7 @@ describe('relay connection ceiling', () => {
     try {
       const extra = await connect();
       expect(await extra.closed).toBe(WS_CLOSE_POLICY_VIOLATION);
-      expect(extra.frames.map((frame) => decodeServerFrame(frame))).toEqual([
+      expect(extra.frames.map((frame) => decodeServerFrame(frame))).toStrictEqual([
         { type: 'ERROR', code: 'OVER_CAPACITY' },
       ]);
       expect(started.counters.snapshot().capacityRejections).toBe(1);
@@ -95,7 +95,9 @@ describe('relay connection ceiling', () => {
   });
 });
 
-const ceilingHandlers = (config: Config) => {
+const ceilingHandlers = (
+  config: Config,
+): { readonly handlers: Handlers; readonly counters: MetricsCounters } => {
   const counters = createMetricsCounters();
   const handlers = createHandlers({
     registry: createRoomRegistry(),
@@ -116,18 +118,18 @@ describe('ceiling accounting', () => {
 
     const held = stubWs('203.0.113.1', config);
     handlers.open(held.ws);
-    expect(held.closes).toEqual([]);
+    expect(held.closes).toStrictEqual([]);
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const rejected = stubWs('203.0.113.1', config);
       handlers.open(rejected.ws);
-      expect(rejected.closes).toEqual([WS_CLOSE_POLICY_VIOLATION]);
+      expect(rejected.closes).toStrictEqual([WS_CLOSE_POLICY_VIOLATION]);
     }
 
     const legit = stubWs('198.51.100.7', config);
     handlers.open(legit.ws);
     try {
-      expect(legit.closes).toEqual([]);
+      expect(legit.closes).toStrictEqual([]);
       expect(counters.snapshot().capacityRejections).toBe(0);
     } finally {
       handlers.close(held.ws);
@@ -146,14 +148,14 @@ describe('ceiling accounting', () => {
 
     const refused = stubWs('203.0.113.4', config);
     handlers.open(refused.ws);
-    expect(refused.closes).toEqual([WS_CLOSE_POLICY_VIOLATION]);
+    expect(refused.closes).toStrictEqual([WS_CLOSE_POLICY_VIOLATION]);
     expect(counters.snapshot().capacityRejections).toBe(1);
 
     handlers.close(first.ws);
     const admitted = stubWs('203.0.113.5', config);
     handlers.open(admitted.ws);
     try {
-      expect(admitted.closes).toEqual([]);
+      expect(admitted.closes).toStrictEqual([]);
     } finally {
       handlers.close(second.ws);
       handlers.close(admitted.ws);

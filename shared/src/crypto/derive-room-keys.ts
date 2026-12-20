@@ -9,7 +9,7 @@ import {
 } from '../hkdf-infos.ts';
 import { importAesGcmKey } from './aesgcm.ts';
 import { importAesKwKey } from './aeskw.ts';
-import { type Bytes, base64urlEncode, hexEncode } from './encoding.ts';
+import { base64urlEncode, type Bytes, hexEncode } from './encoding.ts';
 import { hkdf } from './hkdf.ts';
 
 const SECRET_LENGTH = 32;

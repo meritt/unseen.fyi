@@ -7,7 +7,7 @@ type RequestIpProvider = {
 const IPV4_MAPPED = /^::ffff:(?<ipv4>\d+\.\d+\.\d+\.\d+)$/iu;
 
 const normalizeIp = (raw: string): string => {
-  const mapped = raw.match(IPV4_MAPPED);
+  const mapped = IPV4_MAPPED.exec(raw);
   return mapped?.[1] ?? raw;
 };
 

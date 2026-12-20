@@ -29,7 +29,7 @@ const waitForState = async (page: Page, state: string): Promise<void> => {
 
 const readRemoveCount = async (page: Page): Promise<number> =>
   await page.evaluate(() => {
-    const m = document.cookie.match(/(?:^|; )__removeItemCount=(?<count>\d+)/u);
+    const m = /(?:^|; )__removeItemCount=(?<count>\d+)/u.exec(document.cookie);
     return m === null ? -1 : Number(m[1]);
   });
 

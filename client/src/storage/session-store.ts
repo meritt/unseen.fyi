@@ -5,6 +5,8 @@ export type StoredSession = {
   readonly k: string;
   readonly s: string;
   readonly n: string;
+  readonly o: string;
+  readonly i: string;
   readonly cid: string;
   readonly sas?: string;
   readonly mode_phase?: 'soft' | 'hardened';
@@ -22,6 +24,8 @@ type RawStoredSession = {
   k?: unknown;
   s?: unknown;
   n?: unknown;
+  o?: unknown;
+  i?: unknown;
   cid?: unknown;
   sas?: unknown;
   mode_phase?: unknown;
@@ -40,12 +44,16 @@ const hasRequiredFields = (
   k: string;
   s: string;
   n: string;
+  o: string;
+  i: string;
   cid: string;
 } =>
   (record.r === 'i' || record.r === 'j') &&
   typeof record.k === 'string' &&
   isCounterString(record.s) &&
   isCounterString(record.n) &&
+  isCounterString(record.o) &&
+  isCounterString(record.i) &&
   typeof record.cid === 'string';
 
 const parseStored = (raw: string): StoredSession | undefined => {
@@ -73,10 +81,12 @@ const parseStored = (raw: string): StoredSession | undefined => {
     k: record.k,
     s: record.s,
     n: record.n,
+    o: record.o,
+    i: record.i,
     cid: record.cid,
-    ...(sas === undefined ? {} : { sas }),
-    ...(modePhase === undefined ? {} : { mode_phase: modePhase }),
-    ...(rekeyInProgress === undefined ? {} : { rekey_in_progress: rekeyInProgress }),
+    ...(sas !== undefined && { sas }),
+    ...(modePhase !== undefined && { mode_phase: modePhase }),
+    ...(rekeyInProgress !== undefined && { rekey_in_progress: rekeyInProgress }),
   };
 };
 
@@ -99,6 +109,8 @@ export const clearStoredSession = (storageKey: string): void => {
 export type StoredSessionMirror = {
   setCounterSend: (counter: bigint) => void;
   setCounterRecv: (counter: bigint) => void;
+  setTextsSent: (count: number) => void;
+  setTextsReceived: (count: number) => void;
   setRekeyInProgress: () => void;
 };
 
@@ -117,6 +129,14 @@ export const mirrorStoredSession = (
     },
     setCounterRecv: (counter: bigint): void => {
       current = { ...current, n: counter.toString() };
+      flush();
+    },
+    setTextsSent: (count: number): void => {
+      current = { ...current, o: count.toString() };
+      flush();
+    },
+    setTextsReceived: (count: number): void => {
+      current = { ...current, i: count.toString() };
       flush();
     },
     setRekeyInProgress: (): void => {

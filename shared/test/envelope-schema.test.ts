@@ -14,8 +14,8 @@ const SHA256 = 'a'.repeat(64);
 
 const validByKind: Record<PlaintextEnvelope['kind'], PlaintextEnvelope> = {
   msg: { kind: 'msg', body: 'hello', t: '2026-05-15T00:00:00.000Z' },
-  resume: { kind: 'resume', _id: ID },
-  resume_ack: { kind: 'resume_ack', _id: ID },
+  resume: { kind: 'resume', _id: ID, received: 3 },
+  resume_ack: { kind: 'resume_ack', _id: ID, received: 0 },
   file_offer: { kind: 'file_offer', tid: TID, name: 'doc.pdf', size: 1024 },
   file_accept: { kind: 'file_accept', tid: TID },
   file_decline: { kind: 'file_decline', tid: TID, reason: 'too_large' },
@@ -35,7 +35,7 @@ describe('PlaintextEnvelope — round-trip per kind', () => {
   for (const [kind, envelope] of Object.entries(validByKind)) {
     test(`round-trips ${kind}`, () => {
       const encoded = encodeEnvelope(envelope);
-      expect(decodeEnvelope(encoded)).toEqual(envelope);
+      expect(decodeEnvelope(encoded)).toStrictEqual(envelope);
     });
   }
 });
@@ -53,7 +53,10 @@ describe('PlaintextEnvelope — missing required field', () => {
     expectInvalidJson({ kind: 'msg', t: '2026-05-15T00:00:00.000Z' });
   });
   test('resume without _id', () => {
-    expectInvalidJson({ kind: 'resume' });
+    expectInvalidJson({ kind: 'resume', received: 0 });
+  });
+  test('resume without received', () => {
+    expectInvalidJson({ kind: 'resume', _id: ID });
   });
   test('file_offer without size', () => {
     expectInvalidJson({ kind: 'file_offer', tid: TID, name: 'doc.pdf' });
@@ -136,25 +139,38 @@ describe('PlaintextEnvelope — tid regex', () => {
 
 describe('PlaintextEnvelope — _id regex', () => {
   test('valid 16 lowercase hex accepted', () => {
-    const encoded = encodeEnvelope({ kind: 'resume', _id: ID });
-    expect(decodeEnvelope(encoded)).toEqual({ kind: 'resume', _id: ID });
+    const encoded = encodeEnvelope({ kind: 'resume', _id: ID, received: 0 });
+    expect(decodeEnvelope(encoded)).toStrictEqual({ kind: 'resume', _id: ID, received: 0 });
   });
   test('all-zero _id is allowed (only tid excludes all-zero)', () => {
-    const encoded = encodeEnvelope({ kind: 'resume', _id: TID_ZERO });
-    expect(decodeEnvelope(encoded)).toEqual({ kind: 'resume', _id: TID_ZERO });
+    const encoded = encodeEnvelope({ kind: 'resume', _id: TID_ZERO, received: 0 });
+    expect(decodeEnvelope(encoded)).toStrictEqual({
+      kind: 'resume',
+      _id: TID_ZERO,
+      received: 0,
+    });
   });
   test('uppercase _id rejected', () => {
-    expectInvalidJson({ kind: 'resume', _id: ID.toUpperCase() });
+    expectInvalidJson({ kind: 'resume', _id: ID.toUpperCase(), received: 0 });
   });
   test('short _id rejected', () => {
-    expectInvalidJson({ kind: 'resume', _id: '0123' });
+    expectInvalidJson({ kind: 'resume', _id: '0123', received: 0 });
   });
+});
+
+describe('PlaintextEnvelope — received count', () => {
+  for (const received of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, '3', null]) {
+    test(`rejects ${JSON.stringify(received)}`, () => {
+      expectInvalidJson({ kind: 'resume', _id: ID, received });
+      expectInvalidJson({ kind: 'resume_ack', _id: ID, received });
+    });
+  }
 });
 
 describe('PlaintextEnvelope — sender_sha256', () => {
   test('64 lowercase hex accepted', () => {
     const encoded = encodeEnvelope({ kind: 'file_complete', tid: TID, sender_sha256: SHA256 });
-    expect(decodeEnvelope(encoded)).toEqual({
+    expect(decodeEnvelope(encoded)).toStrictEqual({
       kind: 'file_complete',
       tid: TID,
       sender_sha256: SHA256,
@@ -175,7 +191,7 @@ describe('PlaintextEnvelope — size bounds', () => {
   const offer = (size: unknown): unknown => ({ kind: 'file_offer', tid: TID, name: 'f', size });
 
   test('1 accepted', () => {
-    expect(decodeEnvelope(jsonBytes(offer(1)))).toEqual({
+    expect(decodeEnvelope(jsonBytes(offer(1)))).toStrictEqual({
       kind: 'file_offer',
       tid: TID,
       name: 'f',
@@ -189,7 +205,7 @@ describe('PlaintextEnvelope — size bounds', () => {
     expectInvalidJson(offer(-1));
   });
   test('MAX_SAFE_INTEGER accepted', () => {
-    expect(decodeEnvelope(jsonBytes(offer(Number.MAX_SAFE_INTEGER)))).toEqual({
+    expect(decodeEnvelope(jsonBytes(offer(Number.MAX_SAFE_INTEGER)))).toStrictEqual({
       kind: 'file_offer',
       tid: TID,
       name: 'f',
@@ -221,7 +237,7 @@ describe('PlaintextEnvelope — received_bytes', () => {
   });
 
   test('0 accepted', () => {
-    expect(decodeEnvelope(jsonBytes(progress(0)))).toEqual({
+    expect(decodeEnvelope(jsonBytes(progress(0)))).toStrictEqual({
       kind: 'file_progress',
       tid: TID,
       received_bytes: 0,
@@ -246,7 +262,7 @@ describe('PlaintextEnvelope — body byte cap', () => {
   });
   test('empty body accepted', () => {
     const encoded = encodeEnvelope({ kind: 'msg', body: '', t: 'now' });
-    expect(decodeEnvelope(encoded)).toEqual({ kind: 'msg', body: '', t: 'now' });
+    expect(decodeEnvelope(encoded)).toStrictEqual({ kind: 'msg', body: '', t: 'now' });
   });
   test('encodeEnvelope rejects 4097-byte body locally', () => {
     expect(() => encodeEnvelope({ kind: 'msg', body: 'a'.repeat(4097), t: 'now' })).toThrow(
@@ -296,7 +312,7 @@ describe('PlaintextEnvelope — enum-strict reason / side', () => {
   test('file_decline accepts each valid reason', () => {
     for (const reason of ['too_large', 'user_rejected', 'unsupported'] as const) {
       const encoded = encodeEnvelope({ kind: 'file_decline', tid: TID, reason });
-      expect(decodeEnvelope(encoded)).toEqual({ kind: 'file_decline', tid: TID, reason });
+      expect(decodeEnvelope(encoded)).toStrictEqual({ kind: 'file_decline', tid: TID, reason });
     }
   });
   test('file_decline rejects unknown reason', () => {
@@ -310,7 +326,7 @@ describe('PlaintextEnvelope — enum-strict reason / side', () => {
         side: 'sender',
         reason,
       });
-      expect(decodeEnvelope(encoded)).toEqual({
+      expect(decodeEnvelope(encoded)).toStrictEqual({
         kind: 'file_cancel',
         tid: TID,
         side: 'sender',
@@ -329,7 +345,7 @@ describe('PlaintextEnvelope — enum-strict reason / side', () => {
         side,
         reason: 'user_aborted',
       });
-      expect(decodeEnvelope(encoded)).toEqual({
+      expect(decodeEnvelope(encoded)).toStrictEqual({
         kind: 'file_cancel',
         tid: TID,
         side,

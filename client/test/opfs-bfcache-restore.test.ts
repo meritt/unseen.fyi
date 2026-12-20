@@ -95,7 +95,7 @@ describe('bfcache guard fires opfs sweep on persisted pageshow', () => {
     dispatchPageshow(true);
     await drainMicrotasks();
 
-    expect(state.removed).toEqual(['bbbbbbbbbbb']);
+    expect(state.removed).toStrictEqual(['bbbbbbbbbbb']);
     expect(state.entries.some((entry) => entry.name === 'aaaaaaaaaaa')).toBe(true);
   });
 
@@ -105,7 +105,7 @@ describe('bfcache guard fires opfs sweep on persisted pageshow', () => {
     dispatchPageshow(false);
     await drainMicrotasks();
 
-    expect(state.removed).toEqual([]);
+    expect(state.removed).toStrictEqual([]);
     expect(sessionState.value).toBe('ACTIVE');
   });
 
@@ -116,6 +116,6 @@ describe('bfcache guard fires opfs sweep on persisted pageshow', () => {
     dispatchPageshow(true);
     await drainMicrotasks();
 
-    expect(state.removed).toEqual([]);
+    expect(state.removed).toStrictEqual([]);
   });
 });

@@ -1,17 +1,10 @@
-import { html, LitElement, svg, type TemplateResult } from 'lit';
+import { html, LitElement, type TemplateResult } from 'lit';
 
 import { downloadAttachment } from '../domain/file-download.ts';
 import type { AttachmentRecord } from '../domain/file-state.ts';
 import { formatSize } from '../i18n/format-size.ts';
 import { lang, t } from '../i18n/lang.ts';
-
-const checkIcon = svg`
-  <path d="M4 8.5l3 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-`;
-
-const crossIcon = svg`
-  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-`;
+import { icon } from './icons.ts';
 
 export type FileBubbleState =
   | {
@@ -123,15 +116,13 @@ export class FileBubble extends LitElement {
     return html`
       <button
         type="button"
-        class="file-bubble__icon-button file-bubble__icon-button--${glyph}"
+        class=${glyph === 'cross' ? 'icon-button icon-button--danger' : 'icon-button'}
         data-testid=${testid}
         aria-label=${ariaLabel}
         data-tooltip=${ariaLabel}
         @click=${onClick}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          ${glyph === 'check' ? checkIcon : crossIcon}
-        </svg>
+        ${icon(glyph)}
       </button>
     `;
   }
@@ -214,7 +205,7 @@ export class FileBubble extends LitElement {
       >
         <button
           type="button"
-          class="file-bubble__name-link"
+          class="link file-bubble__name-link"
           data-testid="file-download"
           aria-label=${t('chat.fileTransfer.downloadAria', { name: state.name })}
           @click=${this.#onDownloadClicked}
@@ -249,8 +240,8 @@ export class FileBubble extends LitElement {
     if (record.source === 'opfs') {
       try {
         await record.handle.getFile();
-      } catch (error) {
-        if (isEvictionError(error)) {
+      } catch (cause) {
+        if (isEvictionError(cause)) {
           this.#emitUnavailable();
           return;
         }
@@ -259,8 +250,8 @@ export class FileBubble extends LitElement {
     }
     try {
       await downloadAttachment(record, name);
-    } catch (error) {
-      if (isEvictionError(error)) {
+    } catch (cause) {
+      if (isEvictionError(cause)) {
         this.#emitUnavailable();
       }
     }
